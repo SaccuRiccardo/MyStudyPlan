@@ -364,3 +364,10 @@ next interval without leaving the PDF. It also works before starting an interval
 so you can skip a break you already took. The next interval is paused and ready
 to start; skipped focus time does not count as a completed Pomodoro. In compact
 and fullscreen views, look for the skip-forward icon beside the countdown.
+
+While a Pomodoro focus or break timer is running, calendar session chimes stay
+quiet so they cannot sound midway through its countdown. Pomodoro alerts follow
+the timer's own interval transitions. Skipping, resetting, pausing or selecting
+another interval cancels pending/playing timer alerts; delayed custom-sound
+decoding cannot start a stale alarm. Calendar boundaries passed during a running
+Pomodoro are consumed silently and do not replay when it stops.

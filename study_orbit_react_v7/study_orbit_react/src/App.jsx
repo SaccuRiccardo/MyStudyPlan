@@ -156,12 +156,12 @@ export default function App() {
     () => getSchedulePosition(activePhase, now),
     [activePhase, now],
   );
-  useSessionSounds({ phase: activePhase, now, settings: data?.settings });
   const pomodoroPreferences = data?.settings.pomodoro || DEFAULT_POMODORO;
   const timer = usePomodoro({ ready: Boolean(data), preferences: pomodoroPreferences, onIntervalEnd: (event) => {
     if (!timer.audioArmed || !pomodoroPreferences.soundEnabled || Date.now() - event.completedAt > SOUND_GRACE_MS) return;
-    playSessionSound(event.mode === "focus" ? "end" : "start", data?.settings).catch((error) => setNotice(error.message));
+    playSessionSound(event.mode === "focus" ? "end" : "start", data?.settings, { signal: event.signal }).catch((error) => setNotice(error.message));
   } });
+  useSessionSounds({ phase: activePhase, now, settings: data?.settings, suppressed: timer.running });
   const ambience = usePomodoroAudio({ running: timer.running, mode: timer.mode, preferences: pomodoroPreferences });
   const startPomodoroTimer = () => {
     if (pomodoroPreferences.soundEnabled) unlockSessionAudio().catch((error) => setNotice(error.message));

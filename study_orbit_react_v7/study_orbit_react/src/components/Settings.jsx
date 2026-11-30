@@ -41,7 +41,7 @@ export default function Settings({ settings, onChange }) {
           <h2 id="settingsTitle"><BellRing size={19} /> Session sounds</h2>
         </div>
       </div>
-      <p className="card-desc">Hear a clear alert when a session starts or ends, even while you use another tab.</p>
+      <p className="card-desc">Hear a clear alert when a calendar session starts or ends, even while you use another tab. Calendar alerts stay quiet while a Pomodoro focus or break timer is running.</p>
       <div className="sound-settings">
         <label className="sound-setting">
           <input type="checkbox" checked={!!settings.sessionStartSound}

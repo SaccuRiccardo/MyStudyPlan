@@ -30,10 +30,17 @@ export function usePomodoro({ preferences, onIntervalEnd, ready = true } = {}) {
   const stateRef = useRef(state);
   const settingsRef = useRef(settings);
   const callbackRef = useRef(onIntervalEnd);
+  const alertPlayback = useRef(null);
   const [now, setNow] = useState(Date.now);
   // Restoring a running timer must never authorize browser audio by itself.
   const [audioArmed, setAudioArmed] = useState(false);
   callbackRef.current = onIntervalEnd;
+
+  const cancelAlert = useCallback(() => {
+    alertPlayback.current?.abort();
+    alertPlayback.current = null;
+  }, []);
+  useEffect(() => cancelAlert, [cancelAlert]);
 
   const publish = useCallback((next) => {
     if (stateRef.current === next) return;
@@ -42,15 +49,21 @@ export function usePomodoro({ preferences, onIntervalEnd, ready = true } = {}) {
     try { window.sessionStorage.setItem(POMODORO_STORAGE_KEY, JSON.stringify(next)); } catch { /* Timer remains usable when browser storage is disabled. */ }
   }, []);
 
-  const advance = useCallback((at) => {
+  const advance = useCallback((at, notify = true) => {
     const result = tickPomodoro(stateRef.current, settingsRef.current, at);
     publish(result.state);
-    if (result.completed) callbackRef.current?.(result.completed);
+    if (result.completed && notify) {
+      cancelAlert();
+      const controller = new AbortController();
+      alertPlayback.current = controller;
+      callbackRef.current?.({ ...result.completed, signal: controller.signal });
+    }
     return result.state;
-  }, [publish]);
+  }, [publish, cancelAlert]);
 
   useEffect(() => {
     if (!ready) return;
+    if (!settings.soundEnabled) cancelAlert();
     if (!initialized.current) {
       initialized.current = true;
       settingsRef.current = settings;
@@ -61,7 +74,7 @@ export function usePomodoro({ preferences, onIntervalEnd, ready = true } = {}) {
     const next = reconcilePomodoroPreferences(stateRef.current, settingsRef.current, settings);
     settingsRef.current = settings;
     publish(next);
-  }, [settings, ready, publish]);
+  }, [settings, ready, publish, cancelAlert]);
 
   useEffect(() => {
     if (!ready) return;
@@ -86,8 +99,11 @@ export function usePomodoro({ preferences, onIntervalEnd, ready = true } = {}) {
     if (!ready || !initialized.current) return;
     const at = Date.now();
     setNow(at);
-    publish(update(advance(at), at));
-  }, [advance, publish, ready]);
+    cancelAlert();
+    // Manual overrides reconcile an expired timer without queuing an old alert
+    // for the interval the user is already leaving.
+    publish(update(advance(at, false), at));
+  }, [advance, publish, ready, cancelAlert]);
 
   const start = useCallback(() => {
     setAudioArmed(true);

@@ -63,6 +63,29 @@ test("fully consumed short sessions do not produce phantom start or end sounds",
   assert.deepEqual(sessionSoundEvents(short, monday(11, 4, 59), monday(11, 5), settings), []);
 });
 
+test("Pomodoro suppression consumes calendar boundaries without replaying them when it stops", () => {
+  const tracker = createSessionSoundTracker();
+  tracker.tick(phase, monday(8, 59, 58), settings);
+  assert.deepEqual(tracker.tick(phase, monday(8, 59, 59), settings, true), []);
+  assert.deepEqual(tracker.tick(phase, monday(9), settings, true), []);
+  assert.deepEqual(tracker.tick(phase, monday(9, 0, 1), settings), []);
+  assert.deepEqual(tracker.tick(phase, monday(9, 0, 2), settings), []);
+  // Calendar alerts resume normally for subsequent boundaries.
+  tracker.tick(phase, monday(9, 59, 59), settings);
+  assert.deepEqual(tracker.tick(phase, monday(10), settings).map(event => event.kind), ["end"]);
+});
+
+test("a calendar boundary in the final partial Pomodoro tick stays silent", () => {
+  const tracker = createSessionSoundTracker();
+  tracker.tick(phase, monday(8, 59, 58), settings, true);
+  tracker.tick(phase, monday(8, 59, 59), settings, true);
+  // The timer stops after 09:00 but before the next scheduled calendar check.
+  assert.deepEqual(tracker.tick(phase, new Date(+monday(9) + 200), settings), []);
+  assert.deepEqual(tracker.tick(phase, monday(9, 0, 1), settings), []);
+  tracker.tick(phase, monday(8, 59, 59), settings);
+  assert.deepEqual(tracker.tick(phase, monday(9), settings), [], "A backwards clock must not replay a suppressed alert");
+});
+
 test("audio unlock reports failures and test sounds use distinct rising/falling notes", async () => {
   const { unlockSessionAudio, playSessionSound, getSessionAudioStatus } = await import("../src/lib/sessionSounds.js");
   const previousWindow = globalThis.window;

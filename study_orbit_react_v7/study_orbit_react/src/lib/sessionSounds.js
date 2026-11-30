@@ -32,9 +32,10 @@ export function sessionSoundEvents(phase, previousAt, now, settings = {}) {
 export function createSessionSoundTracker() {
   let previousAt = null;
   let previousConfig = null;
+  let previouslySuppressed = false;
   const heard = new Set();
   return {
-    tick(phase, now, settings = {}) {
+    tick(phase, now, settings = {}, suppressed = false) {
       const config = JSON.stringify([
         phase?.id,
         phase?.slots.map(({ id, day, start, end }) => [id, day, start, end]),
@@ -50,7 +51,11 @@ export function createSessionSoundTracker() {
       for (const { key } of fresh) heard.add(key);
       // Keep recent boundaries to prevent repeats after a small backwards clock change.
       while (heard.size > 200) heard.delete(heard.values().next().value);
-      return fresh;
+      // Consume boundaries even while quiet, including the final partial tick
+      // when a Pomodoro stops. They must not replay during its next interval.
+      const quiet = suppressed || previouslySuppressed;
+      previouslySuppressed = suppressed;
+      return quiet ? [] : fresh;
     },
   };
 }
@@ -102,21 +107,48 @@ export async function unlockSessionAudio() {
 }
 
 /** Play a stronger repeated alert or the locally saved custom sound. */
-export async function playSessionSound(kind = "start", settings = {}) {
+export async function playSessionSound(kind = "start", settings = {}, { signal } = {}) {
+  // Loading/decoding a custom alert can be suspended in a background tab.
+  // Drop it rather than start ringing well inside a later interval.
+  const expiresAt = Date.now() + 2500;
+  const cancelled = () => signal?.aborted || Date.now() > expiresAt;
+  const sources = new Map();
+  let preparing = true;
+  const release = source => {
+    const gain = sources.get(source);
+    if (!gain) return;
+    sources.delete(source);
+    source.onended = null;
+    source.disconnect(); gain.disconnect();
+    if (!preparing && !sources.size) signal?.removeEventListener("abort", cancel);
+  };
+  const cancel = () => {
+    for (const source of sources.keys()) {
+      try { source.stop(); } catch { /* It may already have ended. */ }
+      release(source);
+    }
+  };
+  const connect = (source, gain) => {
+    sources.set(source, gain);
+    source.connect(gain); gain.connect(audioContext.destination);
+    source.onended = () => release(source);
+  };
   try {
+    if (cancelled()) return;
+    signal?.addEventListener("abort", cancel, { once: true });
     if (!audioContext || audioContext.state !== "running")
       throw new Error("Audio is paused. Click Test sound in Settings to enable it.");
     const volume = Math.max(0, Math.min(1, settings.soundVolume ?? 0.8));
     if (settings.customSound) {
-      const response = await fetch(settings.customSound.data);
+      const response = await fetch(settings.customSound.data, { signal });
       const buffer = await audioContext.decodeAudioData(await response.arrayBuffer());
+      if (cancelled()) return;
+      if (audioContext.state !== "running") throw new Error("Audio is paused. Click Test sound in Settings to enable it.");
       const source = audioContext.createBufferSource();
       const gain = audioContext.createGain();
       source.buffer = buffer;
       gain.gain.value = volume;
-      source.connect(gain);
-      gain.connect(audioContext.destination);
-      source.onended = () => { source.disconnect(); gain.disconnect(); };
+      connect(source, gain);
       source.start();
       source.stop(audioContext.currentTime + Math.min(buffer.duration, 15));
       updateStatus("ready", "Custom session sound played.");
@@ -133,15 +165,18 @@ export async function playSessionSound(kind = "start", settings = {}) {
       gain.gain.setValueAtTime(0, at);
       gain.gain.linearRampToValueAtTime(0.55 * volume, at + 0.025);
       gain.gain.exponentialRampToValueAtTime(0.001, at + 0.32);
-      oscillator.connect(gain);
-      gain.connect(audioContext.destination);
-      oscillator.onended = () => { oscillator.disconnect(); gain.disconnect(); };
+      connect(oscillator, gain);
       oscillator.start(at);
       oscillator.stop(at + 0.34);
     });
     updateStatus("ready", "Session audio is enabled in this browser.");
   } catch (error) {
+    cancel();
+    if (cancelled()) return;
     throw playbackError(error);
+  } finally {
+    preparing = false;
+    if (!sources.size) signal?.removeEventListener("abort", cancel);
   }
 }
 
