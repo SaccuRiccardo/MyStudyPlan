@@ -76,11 +76,11 @@ function compareCandidates(a, b) {
 }
 
 /** Recognise generated blocks from previous versions without migrating saved plans. */
-function isGeneratedSession(slot) {
+export function isGeneratedSession(slot) {
   if (slot.generated !== undefined) return slot.generated === true;
   const originalId = `plan-${slot.day}-${slot.start}-${slot.end}-${slot.subjectId}`;
   return !!slot.autoFillRange || slot.id === originalId ||
-    (slot.id?.startsWith(originalId) && /^(?:-copy)+$/.test(slot.id.slice(originalId.length)));
+    (typeof slot.id === "string" && slot.id.startsWith(originalId) && /^(?:-copy)+$/.test(slot.id.slice(originalId.length)));
 }
 
 export const preserveSession = (slot) =>
