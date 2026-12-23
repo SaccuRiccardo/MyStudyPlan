@@ -1,8 +1,8 @@
-// Scheduling foundation recovered from an interrupted implementation.
-// Not connected to the phase builder or automatic plan updates yet.
-import { studyWindows } from "./availability.js";
+import { studyWindows, validWindow } from "./availability.js";
+import { halfHourUnits } from "./halfHours.js";
+import { slotsOverlap } from "./planner.js";
 import { daysBetween, priorityOf } from "./priorityEngine.js";
-import { dateKey, formatHours, mondayFor, parseDate, shiftDate, WEEK_MINUTES } from "./time.js";
+import { dateKey, formatHours, mondayFor, parseDate, WEEK_MINUTES } from "./time.js";
 
 const DAY = 1440;
 const monday = (asOf) => dateKey(mondayFor(parseDate(asOf)));
@@ -66,15 +66,20 @@ function minutesOf(slots, subjectId, from = -Infinity, until = Infinity) {
       ? total + slot.end - slot.start : total, 0);
 }
 
+function weeklyDeadlines(subject, base) {
+  const due = new Map();
+  for (const item of subject.deadlines || []) {
+    if (item.status !== "open" || !(item.requiredHours > 0) || !(daysBetween(base, item.date) < 7)) continue;
+    due.set(item.date, (due.get(item.date) || 0) + item.requiredHours);
+  }
+  return due;
+}
+
 /** Remaining hours are cumulative. Only complete future sessions can cover them. */
 export function requiredBy(phase, subject, asOf) {
   const base = monday(asOf);
   const from = daysBetween(base, asOf) * DAY;
-  const due = new Map();
-  for (const item of subject.deadlines || []) {
-    if (item.status !== "open" || !(item.requiredHours > 0) || daysBetween(base, item.date) >= 7) continue;
-    due.set(item.date, (due.get(item.date) || 0) + item.requiredHours);
-  }
+  const due = weeklyDeadlines(subject, base);
   const fixed = phase.slots.filter(locked);
   let hours = 0;
   return [...due.keys()].sort().map((date) => {
@@ -84,7 +89,7 @@ export function requiredBy(phase, subject, asOf) {
   });
 }
 
-function limitErrors(subject) {
+export function weeklyLimitErrors(subject) {
   const errors = [];
   const { minHours = 0, maxHours, name } = subject;
   if (!validHours(minHours) || (maxHours != null && !validHours(maxHours)))
@@ -99,7 +104,7 @@ export function boundsErrors(phase, asOf) {
   const errors = [];
   const from = daysBetween(monday(asOf), asOf) * DAY;
   for (const subject of phase.subjects) {
-    errors.push(...limitErrors(subject));
+    errors.push(...weeklyLimitErrors(subject));
     const scheduled = minutesOf(phase.slots, subject.id) / 60;
     if (scheduled < subject.minHours)
       errors.push(`${subject.name}: ${formatHours(subject.minHours - scheduled)}h below the weekly minimum.`);
@@ -114,117 +119,94 @@ export function boundsErrors(phase, asOf) {
   return errors;
 }
 
-/**
- * Multiple-choice knapsack over subject totals. For equal pinned coverage,
- * maximise sum(weight * log(1 + hours)), including existing hours in each utility.
- * One new half hour alone cannot form a session. Use rolling scores and store
- * just the chosen units for traceback. C <= 336 for a single civil week.
- */
-function distribute(rows, capacity) {
-  let prev = new Float64Array(capacity + 1).fill(-Infinity);
-  prev[0] = 0;
-  let previousPins = new Uint16Array(capacity + 1);
-  for (const row of rows) {
-    const next = new Float64Array(capacity + 1).fill(-Infinity);
-    const pins = new Uint16Array(capacity + 1);
-    row.choice = new Uint16Array(capacity + 1);
-    for (let units = row.min; units <= row.max; units++) {
-      if (units === 1) continue;
-      const gain = row.weight * Math.log1p(units * 30 / (60 + row.fixed));
-      for (let total = units; total <= row.prefix; total++) {
-        const before = total - units;
-        if (prev[before] === -Infinity) continue;
-        const covered = previousPins[before] + (row.pinned ? units : 0);
-        const score = prev[before] + gain;
-        if (covered > pins[total] || (covered === pins[total] && score > next[total])) {
-          pins[total] = covered;
-          next[total] = score;
-          row.choice[total] = units;
-        }
-      }
-    }
-    prev = next;
-    previousPins = pins;
-  }
-  let best = 0;
-  for (let i = 1; i <= capacity; i++)
-    if (previousPins[i] > previousPins[best] ||
-        (previousPins[i] === previousPins[best] && prev[i] > prev[best])) best = i;
-  for (let i = rows.length - 1; i >= 0; i--) {
-    rows[i].units = rows[i].choice[best];
-    best -= rows[i].units;
-  }
-}
+const windowMinutes = (windows) =>
+  windows.reduce((total, { start, end }) => total + end - start, 0);
 
-/** Solve the weekly allocation relaxation. Only placement can certify a timetable. */
-export function allocateWeek(phase, asOf, options = {}) {
-  const errors = [], warnings = [];
-  const base = monday(asOf);
-  const capacityAt = capacityByMinute(planningWindows(phase, asOf));
-  const free = capacityAt[WEEK_MINUTES];
+/**
+ * Allocate weekly totals in half hours. Fixed sessions count towards their
+ * subject's goal, and unavailable periods are excluded from the weekly budget.
+ */
+export function allocateWeek(phase, asOf, { weights } = {}) {
+  const errors = [];
+  const windows = phase.availability?.windows || [];
+  if (windows.some((window) => !validWindow(window)))
+    errors.push("Correct invalid study or unavailable periods in Availability.");
+  const capacityUnits = errors.length ? 0 : halfHourUnits(windowMinutes(studyWindows(windows)));
+  const capacity = capacityUnits / 2;
   const locks = phase.slots.filter(locked);
-  const capacity = free / 2 + locks.reduce((m, slot) => m + slot.end - slot.start, 0) / 60;
+  const subjectIds = new Set(phase.subjects.map(({ id }) => id));
+  if (subjectIds.size !== phase.subjects.length)
+    errors.push("Each subject must appear only once in the weekly allocation.");
+
+  const validLocks = locks.every((slot) =>
+    subjectIds.has(slot.subjectId) &&
+    Number.isInteger(slot.day) && slot.day >= 0 && slot.day < 7 &&
+    Number.isFinite(slot.start) && Number.isFinite(slot.end) &&
+    slot.start >= 0 && slot.end <= 2880 && slot.end > slot.start && slot.end - slot.start <= 720,
+  );
+  if (!validLocks)
+    errors.push("Check the subjects and times of locked or protected sessions.");
+  else if (locks.some((slot, index) =>
+    locks.slice(index + 1).some((other) => slotsOverlap(slot, other)),
+  ))
+    errors.push("Locked or protected sessions overlap. Check Timetable.");
+  if (errors.length) return { targetHours: null, totalTarget: null, capacity, errors };
+
+  const base = monday(asOf);
   const rows = phase.subjects.map((subject) => {
     const { id, name, minHours = 0, maxHours } = subject;
-    errors.push(...limitErrors(subject));
-    const fixed = minutesOf(locks, id);
-    const cutoff = Math.min(WEEK_MINUTES, cutoffMinutes(subject, asOf));
-    const pinned = phase.manualTargets?.[id] === true;
-    const target = phase.targetHours?.[id] ?? 0;
-    const due = requiredBy(phase, subject, asOf);
-    let min = unitsNeeded(minHours * 60 - fixed);
-    for (const item of due) {
-      if (item.date < asOf)
-        errors.push(`${name}: overdue required work on ${item.date}. Update the date or mark it complete.`);
-      min = Math.max(min, unitsNeeded((item.hours - item.lockedHours) * 60));
-    }
-    if (min === 1) min = 2;
-    let max = capacityAt[cutoff];
-    if (maxHours != null) {
-      if (fixed > maxHours * 60)
-        errors.push(`${name}: locked time exceeds the weekly maximum by ${formatHours(fixed / 60 - maxHours)}h.`);
-      max = Math.min(max, Math.max(0, Math.floor((maxHours * 60 - fixed) / 30)));
-    }
-    if (min > max)
-      errors.push(`${name}: need ${min / 2}h of new sessions but at most ${max / 2}h fit before the cutoff and within the weekly limit. New sessions need at least 1h.`);
-    if (pinned) max = Math.min(max, Math.max(min, Math.floor((target * 60 - fixed) / 30)));
-    const score = options.weights?.[id] ?? priorityOf(subject, asOf).score;
-    const weight = Number.isFinite(score) ? Math.max(0, score) : 0;
-    return { id, name, fixed, cutoff, pinned, target, min, max, weight, due, prefix: free, units: 0 };
-  }).sort((a, b) => a.cutoff - b.cutoff);
+    const limits = weeklyLimitErrors(subject);
+    errors.push(...limits);
+    const fixed = validLocks ? unitsNeeded(minutesOf(locks, id)) : 0;
+    const requiredHours = [...weeklyDeadlines(subject, base).values()]
+      .reduce((total, hours) => total + hours, 0);
+    const min = Math.max(fixed, minHours * 2, requiredHours * 2);
+    const max = maxHours == null ? capacityUnits : maxHours * 2;
+    const manual = phase.manualTargets?.[id] === true;
+    const target = phase.targetHours?.[id];
 
-  // At each cutoff, earlier subjects must fit in full. Reserve only the
-  // cumulative deadline work of later subjects, without double counting it.
-  for (let end = DAY; end <= WEEK_MINUTES; end += DAY) {
-    let mandatory = 0;
-    let reserved = 0;
-    for (const row of rows) {
-      if (row.cutoff <= end) mandatory += row.min;
-      else {
-        let needed = 0;
-        for (const due of row.due)
-          if (due.cutoff <= end)
-            needed = Math.max(needed, unitsNeeded((due.hours - due.lockedHours) * 60));
-        reserved += needed;
-      }
-    }
-    const missing = mandatory + reserved - capacityAt[end];
-    if (missing > 0) {
-      const date = dateKey(shiftDate(parseDate(base), end / DAY - 1));
-      errors.push(`By ${date}, mandatory study needs ${missing / 2}h more than the available block capacity.`);
-    }
-    for (const row of rows)
-      if (row.cutoff <= end) row.prefix = Math.min(row.prefix, capacityAt[end] - reserved);
+    if (!limits.length && maxHours != null && min > max)
+      errors.push(`${name}: locked time, required work or the weekly minimum exceeds the weekly maximum.`);
+    if (manual && !validHours(target))
+      errors.push(`${name}: enter a manual goal in nonnegative whole or half hours.`);
+    else if (manual && !limits.length && (target * 2 < min || (maxHours != null && target * 2 > max)))
+      errors.push(`${name}: the manual goal conflicts with locked time, required work or weekly limits.`);
+
+    const score = weights?.[id] ?? priorityOf(subject, asOf).score;
+    const weight = Number.isFinite(score) ? Math.max(0, score) : 0;
+    return { id, weight, units: manual ? target * 2 : min, max: manual ? target * 2 : max };
+  });
+
+  let remaining = capacityUnits - rows.reduce((total, { units }) => total + units, 0);
+  if (remaining < 0)
+    errors.push(`Locked time, required work, weekly minimums and manual goals exceed available study time by ${formatHours(-remaining / 2)}h.`);
+  if (errors.length) return { targetHours: null, totalTarget: null, capacity, errors };
+
+  // Give each eligible subject a first half hour when possible. With fewer
+  // units than subjects, cover the highest priorities first.
+  const eligible = rows.filter((row) => row.weight > 0 && row.units < row.max);
+  const uncovered = eligible.filter((row) => row.units === 0)
+    .sort((a, b) => b.weight - a.weight);
+  for (const row of uncovered.slice(0, remaining)) {
+    row.units++;
+    remaining--;
   }
-  if (!errors.length) distribute(rows, free);
-  const targetHours = Object.fromEntries(rows.map((row) => {
-    const planned = row.fixed / 60 + row.units / 2;
-    if (!errors.length && row.pinned && planned !== row.target)
-      warnings.push(`${row.name}: kept the manual goal of ${row.target}h. The allocation allows ${formatHours(planned)}h.`);
-    if (!errors.length && !row.pinned && row.weight > 0 && row.max > 0 && !planned)
-      warnings.push(`${row.name}: no full session allocated. Set a minimum or adjust availability.`);
-    return [row.id, row.pinned ? row.target : Math.ceil(planned * 2) / 2];
-  }));
-  const totalTarget = Object.values(targetHours).reduce((sum, h) => sum + h, 0);
-  return { targetHours, totalTarget, capacity, errors, warnings };
+
+  // Bounded proportional allocation using the Webster divisor rule.
+  // The highest weight / (units + 0.5) receives the next half hour.
+  // Stable subject order breaks ties. Capped rows drop out of the allocation.
+  while (remaining > 0) {
+    let next;
+    for (const row of eligible) {
+      if (row.units >= row.max) continue;
+      if (!next || row.weight / (row.units + 0.5) > next.weight / (next.units + 0.5))
+        next = row;
+    }
+    if (!next) break;
+    next.units++;
+    remaining--;
+  }
+
+  const targetHours = Object.fromEntries(rows.map(({ id, units }) => [id, units / 2]));
+  return { targetHours, totalTarget: (capacityUnits - remaining) / 2, capacity, errors };
 }

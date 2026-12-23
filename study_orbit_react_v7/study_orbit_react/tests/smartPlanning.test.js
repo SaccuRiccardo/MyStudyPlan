@@ -42,3 +42,36 @@ test("phase-specific effort and deadlines round-trip through local storage and i
     assert.throws(() => migrateExport(malformed));
   }
 });
+
+test("an approaching intermediate deadline boosts the weekly suggestion on its own", () => {
+  const phase = sample().phases[0];
+  const [law, networks] = phase.subjects;
+  delete law.examDate;
+  networks.effort = law.effort;
+  const early = suggestForAvailability(phase, "2026-10-05");
+  const near = suggestForAvailability(phase, "2027-01-08");
+  assert.deepEqual(early.targetHours, { law: 7.5, net: 7.5 });
+  assert.ok(near.targetHours.law > near.targetHours.net);
+  assert.equal(near.totalTarget, 15);
+});
+
+test("saved manual targets and limits survive storage and apply only to a successful draft suggestion", () => {
+  const saved = sample();
+  const phase = saved.phases[0];
+  phase.manualTargets = { law: true };
+  phase.subjects[1].maxHours = 9;
+  const restored = normalizeState(migrateExport(JSON.parse(JSON.stringify(validateState(saved))))).phases[0];
+  assert.deepEqual(restored.manualTargets, { law: true });
+  assert.equal(restored.subjects[1].maxHours, 9);
+  const draft = suggestForAvailability(restored, "2027-01-08");
+  assert.deepEqual(draft.targetHours, { law: 3, net: 9 });
+  assert.deepEqual(draft.slots, restored.slots);
+  assert.deepEqual(restored.targetHours, { law: 3, net: 5 });
+
+  restored.subjects[1].minHours = 4;
+  restored.availability.windows = [];
+  const infeasible = suggestForAvailability(restored, "2027-01-08");
+  assert.match(infeasible.allocationErrors.join(" "), /exceed available study time/);
+  assert.deepEqual(infeasible.targetHours, { law: 3, net: 5 });
+  assert.deepEqual(infeasible.slots, restored.slots);
+});

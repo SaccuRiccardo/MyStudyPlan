@@ -5,6 +5,7 @@ import {
   splitTimetableRow,
 } from "../lib/manualTimetable.js";
 import { roundHalfHours, isHalfHourGoal } from "../lib/halfHours.js";
+import { weeklyLimitErrors } from "../lib/allocationEngine.js";
 import AvailabilityEditor from "./AvailabilityEditor.jsx";
 import PriorityEditor from "./PriorityEditor.jsx";
 import { effortOf, priorityErrors, priorityOf } from "../lib/priorityEngine.js";
@@ -104,6 +105,16 @@ export default function PhasePlanner({
 }) {
   const [draft, setDraft] = useState(() => {
     const phase = initialPhase ? clone(initialPhase) : { ...freshPhase(), smartPlanning: true };
+    // Existing plans predate goal provenance. Keep those goals until the user
+    // explicitly allows suggestions to replace them.
+    phase.manualTargets = Object.fromEntries(
+      phase.subjects.map(({ id }) => [
+        id,
+        phase.manualTargets == null
+          ? Object.hasOwn(phase.targetHours, id)
+          : phase.manualTargets[id] === true,
+      ]),
+    );
     phase.targetHours = Object.fromEntries(
       phase.subjects.map((subject) => [
         subject.id,
@@ -112,15 +123,13 @@ export default function PhasePlanner({
     );
     if (!phase.availability) {
       const windows = initialPhase
-        ? phase.slots
-            .filter((slot) => !slot.fixed && !slot.protected)
-            .map((slot) => ({
-              id: uid(),
-              day: slot.day,
-              start: slot.start,
-              end: slot.end,
-              kind: "study",
-            }))
+        ? phase.slots.map((slot) => ({
+            id: uid(),
+            day: slot.day,
+            start: slot.start,
+            end: slot.end,
+            kind: "study",
+          }))
         : [];
       return copyAvailabilityRows(
         useAvailability(
@@ -191,6 +200,7 @@ export default function PhasePlanner({
       d.subjects = d.subjects.filter((s) => s.id !== subject.id);
       d.slots = d.slots.filter((s) => s.subjectId !== subject.id);
       delete d.targetHours[subject.id];
+      delete d.manualTargets[subject.id];
     });
   };
   /** @brief Edit a flexible block and discard stale auto-fill capacity metadata. */
@@ -315,6 +325,10 @@ export default function PhasePlanner({
     }
     if (step === 0 && !draft.subjects.length)
       return setError("Add at least one subject.");
+    if (step === 2 || step === 4) {
+      const issue = draft.subjects.flatMap(weeklyLimitErrors)[0];
+      if (issue) return setError(issue);
+    }
     if (step === 2) {
       if (
         draft.subjects.some(
@@ -722,7 +736,10 @@ export default function PhasePlanner({
                   onClick={() => {
                     const issue = priorityErrors(draft)[0];
                     if (issue) return setError(issue);
-                    setDraft((current) => suggestForAvailability(current, asOf));
+                    const suggested = suggestForAvailability(draft, asOf);
+                    if (suggested.allocationErrors?.length)
+                      return setError(suggested.allocationErrors.join(" "));
+                    setDraft(suggested);
                     setError("");
                   }}
                 >
@@ -741,7 +758,7 @@ export default function PhasePlanner({
               </div>
               <div className="editor-list">
                 {draft.subjects.map((s) => (
-                  <label className="subject-editor hours-editor" key={s.id}>
+                  <div className="subject-editor hours-editor weekly-goal-row" key={s.id}>
                     <span
                       className="subject-swatch"
                       style={{ background: s.color }}
@@ -760,6 +777,7 @@ export default function PhasePlanner({
                       onChange={(e) =>
                         update((d) => {
                           d.targetHours[s.id] = Number(e.target.value);
+                          d.manualTargets[s.id] = true;
                         })
                       }
                       onBlur={() =>
@@ -770,10 +788,42 @@ export default function PhasePlanner({
                         })
                       }
                     />
-                    <span>h/week · 0.5 steps</span>
-                  </label>
+                    <label className="keep-weekly-goal">
+                      <input
+                        type="checkbox"
+                        aria-label={`Keep ${s.name} goal when suggesting hours`}
+                        checked={draft.manualTargets[s.id] === true}
+                        onChange={(e) => update((d) => {
+                          d.manualTargets[s.id] = e.target.checked;
+                        })}
+                      />
+                      Keep goal
+                    </label>
+                    {[["minHours", "Min"], ["maxHours", "Max"]].map(([key, label]) => (
+                      <label key={key} className="weekly-goal-limit">
+                        {label}
+                        <input
+                          type="number"
+                          min="0"
+                          max="168"
+                          step="0.5"
+                          aria-label={`${s.name} weekly ${key === "minHours" ? "minimum" : "maximum"} hours`}
+                          value={s[key] ?? ""}
+                          placeholder={key === "minHours" ? "0" : "None"}
+                          onChange={(e) => update((d) => {
+                            const subject = d.subjects.find(({ id }) => id === s.id);
+                            if (e.target.value === "") delete subject[key];
+                            else subject[key] = Number(e.target.value);
+                          })}
+                        />
+                      </label>
+                    ))}
+                  </div>
                 ))}
               </div>
+              <p className="hint-block">
+                Goals and limits are in hours per week, in half-hour steps. Editing a goal keeps it in future suggestions.
+              </p>
               <p className="hint-block">
                 {targetSum(draft) > capacity
                   ? "Your goals exceed available time. If you choose Fill timetable, it will share available hours proportionally and keep your original goals visible."

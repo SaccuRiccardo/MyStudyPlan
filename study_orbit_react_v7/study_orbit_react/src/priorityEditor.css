@@ -106,3 +106,25 @@
     grid-template-columns: 1fr;
   }
 }
+
+.weekly-goal-row {
+  flex-wrap: wrap;
+}
+
+.keep-weekly-goal,
+.weekly-goal-limit {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.hours-editor .keep-weekly-goal input {
+  width: auto;
+  accent-color: var(--accent);
+}
+
+.hours-editor .weekly-goal-limit input {
+  width: 76px;
+}

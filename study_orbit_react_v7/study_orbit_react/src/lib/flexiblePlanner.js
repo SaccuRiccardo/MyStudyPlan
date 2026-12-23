@@ -9,11 +9,11 @@ import {
 } from "./planner.js";
 import { studyWindows, validWindow } from "./availability.js";
 import { DAYS, dateKey, formatHours, formatSlotTime } from "./time.js";
-import { priorityOf, priorityErrors } from "./priorityEngine.js";
+import { priorityErrors } from "./priorityEngine.js";
+import { allocateWeek } from "./allocationEngine.js";
 import {
   halfHourUnits,
   roundHalfHours,
-  shareHalfHours,
   isHalfHourGoal,
 } from "./halfHours.js";
 import {
@@ -35,38 +35,14 @@ export function useAvailability(phase, preset) {
   return next;
 }
 
-/** @brief Suggest whole/half-hour needs by rank after reserving locked commitments. */
+/** Suggest weekly goals for the draft, preserving its timetable and manual goals. */
 export function suggestForAvailability(phase, asOf = dateKey(new Date())) {
-  const fixed = phase.slots.filter((slot) => slot.fixed || slot.protected);
-  const usable = studyWindows(phase.availability?.windows || [], fixed);
-  const units = usable.reduce(
-    (sum, window) => sum + halfHourUnits(window.end - window.start),
-    0,
+  const weights = phase.smartPlanning ? undefined : Object.fromEntries(
+    phase.subjects.map(({ id, tier }) => [id, TIER_WEIGHTS[tier] || 1]),
   );
-  const fixedHours = hoursBySubject({ ...phase, slots: fixed });
-  const weights = Object.fromEntries(
-    phase.subjects.map((subject) => [
-      subject.id,
-      phase.smartPlanning ? priorityOf(subject, asOf).score : TIER_WEIGHTS[subject.tier] || 1,
-    ]),
-  );
-  const shared = shareHalfHours(weights, units);
-  const targetHours = Object.fromEntries(
-    phase.subjects.map((subject) => [
-      subject.id,
-      (Math.ceil((fixedHours[subject.id] || 0) * 2) +
-        (shared[subject.id] || 0)) /
-        2,
-    ]),
-  );
-  return {
-    ...phase,
-    targetHours,
-    totalTarget: Object.values(targetHours).reduce(
-      (sum, hours) => sum + hours,
-      0,
-    ),
-  };
+  const { targetHours, totalTarget, errors } = allocateWeek(phase, asOf, { weights });
+  if (errors.length) return { ...phase, allocationErrors: errors };
+  return { ...phase, targetHours, totalTarget };
 }
 
 /** @brief Fill whole/half-hour sessions using several combinations, preserving locks and original goals. */
