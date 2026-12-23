@@ -438,7 +438,9 @@ export default function App() {
                 name: subject.name,
                 color: subject.color,
               }
-            : subject,
+            : { id: subject.id, name: subject.name, tier: subject.tier,
+                color: subject.color, kind: subject.kind, effort: subject.effort,
+                slidesFolder: subject.slidesFolder },
         );
       const existing = d.phases.findIndex((p) => p.id === phase.id);
       if (existing >= 0) d.phases[existing] = phase;

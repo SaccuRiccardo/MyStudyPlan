@@ -1,7 +1,8 @@
 import { CheckCircle2 } from "lucide-react";
 import { priorityLabel } from "../lib/planner.js";
+import { effortOf, priorityOf } from "../lib/priorityEngine.js";
 import { allocationProgress } from "../lib/allocationProgress.js";
-import { formatHours, parseDate } from "../lib/time.js";
+import { dateKey, formatHours, parseDate } from "../lib/time.js";
 
 /** Weekly completion follows marked sessions; effort priorities remain visible. */
 export default function AllocationCard({ phase, completed = {}, weekStart }) {
@@ -85,7 +86,9 @@ export default function AllocationCard({ phase, completed = {}, weekStart }) {
                 {row.subject.name}
               </strong>
               <span className="allocation-effort">
-                {priorityLabel(row.subject.tier)}
+                {phase.smartPlanning
+                  ? `Effort ${effortOf(row.subject)}/10 · Today ${priorityOf(row.subject, dateKey(new Date())).score.toFixed(2)}`
+                  : priorityLabel(row.subject.tier)}
                 {row.subject.kind === "flexible" ? " · Any subject" : ""}
               </span>
             </div>

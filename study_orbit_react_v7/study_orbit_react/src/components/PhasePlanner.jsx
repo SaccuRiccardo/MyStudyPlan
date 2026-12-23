@@ -6,6 +6,8 @@ import {
 } from "../lib/manualTimetable.js";
 import { roundHalfHours, isHalfHourGoal } from "../lib/halfHours.js";
 import AvailabilityEditor from "./AvailabilityEditor.jsx";
+import PriorityEditor from "./PriorityEditor.jsx";
+import { effortOf, priorityErrors, priorityOf } from "../lib/priorityEngine.js";
 import {
   availableHours,
   starterWindows,
@@ -33,7 +35,7 @@ import {
   CheckCircle2,
   AlertTriangle,
 } from "lucide-react";
-import { DAYS, duration, formatHours, formatSlotTime } from "../lib/time.js";
+import { DAYS, dateKey, duration, formatHours, formatSlotTime } from "../lib/time.js";
 import {
   clone,
   freshPhase,
@@ -101,7 +103,7 @@ export default function PhasePlanner({
   onClose,
 }) {
   const [draft, setDraft] = useState(() => {
-    const phase = initialPhase ? clone(initialPhase) : freshPhase();
+    const phase = initialPhase ? clone(initialPhase) : { ...freshPhase(), smartPlanning: true };
     phase.targetHours = Object.fromEntries(
       phase.subjects.map((subject) => [
         subject.id,
@@ -136,6 +138,10 @@ export default function PhasePlanner({
   const [error, setError] = useState("");
   const [fillNotice, setFillNotice] = useState("");
   const [filling, setFilling] = useState(false);
+  const asOf = dateKey(new Date());
+  const effortLabel = (subject) => draft.smartPlanning
+    ? `Effort ${effortOf(subject)}/10 · Priority ${priorityOf(subject, asOf).score.toFixed(2)}`
+    : priorityLabel(subject.tier);
   /** @brief Apply an isolated edit to the current planner draft. */
   const update = (fn) => {
     setDraft((current) => {
@@ -300,6 +306,8 @@ export default function PhasePlanner({
   };
   /** @brief Validate each wizard stage and save only a consistent final plan. */
   const goNext = () => {
+    if (step === 1 && priorityErrors(draft).length)
+      return setError(priorityErrors(draft)[0]);
     if (step === -1) {
       const errors = presetErrors(draft.availability);
       if (errors.length) return setError(errors[0]);
@@ -620,7 +628,7 @@ export default function PhasePlanner({
                     <small>
                       {subject.kind === "flexible"
                         ? "Any subject"
-                        : priorityLabel(subject.tier)}{" "}
+                        : effortLabel(subject)}{" "}
                       · {formatHours(draft.targetHours[subject.id])}h
                     </small>
                     <button
@@ -643,6 +651,19 @@ export default function PhasePlanner({
           )}
           {step === 1 && (
             <>
+              <div className="edit-buttons" role="group" aria-label="Planning method">
+                {[[true, "Effort & deadlines"], [false, "Classic tiers"]].map(([smart, label]) => (
+                  <button key={label} aria-pressed={!!draft.smartPlanning === smart}
+                    className={!!draft.smartPlanning === smart ? "primary-button" : ""}
+                    onClick={() => update((phase) => { phase.smartPlanning = smart; })}>
+                    {label}
+                  </button>
+                ))}
+              </div>
+              {draft.smartPlanning ? (
+                <PriorityEditor draft={draft} update={update} asOf={asOf} />
+              ) : (
+              <>
               <div className="editor-list">
                 {draft.subjects.map((s) => (
                   <div className="subject-editor tier-editor" key={s.id}>
@@ -680,6 +701,8 @@ export default function PhasePlanner({
                 you are at a subject. These priorities guide suggested hours;
                 your own goals take precedence.
               </p>
+              </>
+              )}
             </>
           )}
           {step === 2 && (
@@ -697,7 +720,10 @@ export default function PhasePlanner({
               <div className="edit-buttons">
                 <button
                   onClick={() => {
-                    setDraft((current) => suggestForAvailability(current));
+                    const issue = priorityErrors(draft)[0];
+                    if (issue) return setError(issue);
+                    setDraft((current) => suggestForAvailability(current, asOf));
+                    setError("");
                   }}
                 >
                   <Sparkles size={16} />
@@ -722,7 +748,7 @@ export default function PhasePlanner({
                     />
                     <strong>
                       {s.name}
-                      <small>{priorityLabel(s.tier)}</small>
+                      <small>{effortLabel(s)}</small>
                     </strong>
                     <input
                       type="number"
@@ -990,7 +1016,7 @@ export default function PhasePlanner({
                     <div key={s.id} className="review-subject">
                       <span>
                         <i style={{ background: s.color }} />
-                        {s.name} · {priorityLabel(s.tier)}
+                        {s.name} · {effortLabel(s)}
                       </span>
                       <strong>
                         {formatHours(actual[s.id] || 0)}h /{" "}

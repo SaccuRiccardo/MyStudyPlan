@@ -1,4 +1,5 @@
 import { toolsError } from "./tools.js";
+import { priorityErrors } from "./priorityEngine.js";
 import { soundSettingsError } from "./sessionSounds.js";
 import { presetErrors } from "./availability.js";
 import { journalValidationError } from "./studyJournal.js";
@@ -62,6 +63,12 @@ export function migrateExport(raw) {
       );
     if (new Set(raw.phases.map((p) => p.id)).size !== raw.phases.length)
       throw new Error("Duplicate phase IDs in import.");
+    if (raw.subjects?.some((s) => !s || typeof s !== "object"))
+      throw new Error("Invalid subject library entry.");
+    for (const phase of [...raw.phases, { subjects: raw.subjects }]) {
+      const error = priorityErrors(phase)[0];
+      if (error) throw new Error(error);
+    }
     if (
       raw.presets !== undefined &&
       (!Array.isArray(raw.presets) ||

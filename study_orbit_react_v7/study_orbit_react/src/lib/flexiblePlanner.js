@@ -8,7 +8,8 @@ import {
   slotsOverlap,
 } from "./planner.js";
 import { studyWindows, validWindow } from "./availability.js";
-import { DAYS, formatHours, formatSlotTime } from "./time.js";
+import { DAYS, dateKey, formatHours, formatSlotTime } from "./time.js";
+import { priorityOf, priorityErrors } from "./priorityEngine.js";
 import {
   halfHourUnits,
   roundHalfHours,
@@ -35,7 +36,7 @@ export function useAvailability(phase, preset) {
 }
 
 /** @brief Suggest whole/half-hour needs by rank after reserving locked commitments. */
-export function suggestForAvailability(phase) {
+export function suggestForAvailability(phase, asOf = dateKey(new Date())) {
   const fixed = phase.slots.filter((slot) => slot.fixed || slot.protected);
   const usable = studyWindows(phase.availability?.windows || [], fixed);
   const units = usable.reduce(
@@ -46,7 +47,7 @@ export function suggestForAvailability(phase) {
   const weights = Object.fromEntries(
     phase.subjects.map((subject) => [
       subject.id,
-      TIER_WEIGHTS[subject.tier] || 1,
+      phase.smartPlanning ? priorityOf(subject, asOf).score : TIER_WEIGHTS[subject.tier] || 1,
     ]),
   );
   const shared = shareHalfHours(weights, units);
@@ -94,7 +95,7 @@ export function adaptToAvailability(phase) {
 
 /** @brief Validate real timetable errors while treating requested hours as flexible goals. */
 export function flexibleErrors(phase) {
-  const errors = [];
+  const errors = priorityErrors(phase);
   if (!phase.name?.trim())
     errors.push("Enter a phase name in Review before saving.");
   if (!phase.subjects.length)

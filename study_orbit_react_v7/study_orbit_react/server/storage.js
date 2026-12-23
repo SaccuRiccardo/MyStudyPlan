@@ -1,4 +1,5 @@
 import { toolsError } from "../src/lib/tools.js";
+import { priorityErrors } from "../src/lib/priorityEngine.js";
 import { soundSettingsError } from "../src/lib/sessionSounds.js";
 import { backupName, validBackupName } from "../src/lib/backupNames.js";
 import { presetErrors } from "../src/lib/availability.js";
@@ -110,6 +111,10 @@ export function validateState(candidate) {
       invalid("Duplicate preset ID.");
   }
   const phaseIds = new Set();
+  if (candidate.subjects?.some((s) => !s || typeof s !== "object"))
+    invalid("Invalid subject library entry.");
+  const libraryError = priorityErrors({ subjects: candidate.subjects })[0];
+  if (libraryError) invalid(libraryError);
   for (const phase of candidate.phases) {
     if (
       !phase ||
@@ -131,6 +136,8 @@ export function validateState(candidate) {
       )
     )
       invalid("Invalid subject.");
+    const priorityError = priorityErrors(phase)[0];
+    if (priorityError) invalid(priorityError);
     if (
       phase.slots.some(
         (s) =>
