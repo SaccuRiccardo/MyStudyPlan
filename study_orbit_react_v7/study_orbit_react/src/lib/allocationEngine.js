@@ -13,13 +13,13 @@ const unitsNeeded = (minutes) => Math.max(0, Math.ceil(minutes / 30));
 const validHours = (hours) => hours >= 0 && typeof hours === "number" && Number.isSafeInteger(hours * 2);
 
 /** Keep the study-day owner of an overnight interval, even when clipped at midnight. */
-export function planningWindows(phase, asOf) {
+export function planningWindows(phase, asOf, { commitments, recurring = false } = {}) {
   const base = monday(asOf);
   const from = daysBetween(base, asOf) * DAY;
   const until = phase.planUntil
     ? Math.min(WEEK_MINUTES, (daysBetween(base, phase.planUntil) + 1) * DAY)
-    : WEEK_MINUTES;
-  const reserved = phase.slots.filter(locked).map(({ day, start, end }) => ({
+    : recurring ? Infinity : WEEK_MINUTES;
+  const reserved = commitments ?? phase.slots.filter(locked).map(({ day, start, end }) => ({
     day, start: start - 15, end: end + 15,
   }));
   return studyWindows(phase.availability?.windows || [], reserved)

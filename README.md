@@ -237,7 +237,7 @@ Weekly-hour goals are advisory. The app saves your assigned timetable exactly as
 entered, even when it differs by several hours, includes separate same-course
 sessions, or adds study time outside the original study windows. Review explains
 these differences without blocking Save. Shorter or minute-level manual sessions
-are also allowed; the 90-minute minimum and half-hour increments apply to autofill.
+are also allowed; Fill uses half-hour increments up to 180 minutes and can use separated windows.
 
 Actual overlaps, invalid times and conflicts with explicitly unavailable time must
 be fixed. Errors identify the day, times and subject, then explain whether to move,

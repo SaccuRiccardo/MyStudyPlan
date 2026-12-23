@@ -85,7 +85,7 @@ function practice(course, minutes, actual) {
   };
 }
 
-function dailyMetrics(day, capacityMinutes, slots, courses, preferred) {
+function dailyMetrics(day, capacityMinutes, slots, courses, preferred, overhead) {
   const subjects = new Set();
   let scheduledMinutes = 0, productiveMinutes = 0, workload = 0;
   let transitions = 0, runs = 0, switching = 0, consecutive = 0;
@@ -93,7 +93,7 @@ function dailyMetrics(day, capacityMinutes, slots, courses, preferred) {
   let previous, previousEffort, previousProductive;
   for (const s of slots) {
     const minutes = s.end - s.start;
-    const productive = Math.max(0, minutes - HANDOFF_MINUTES);
+    const productive = Math.max(0, minutes - overhead);
     const effort = courses.get(s.subjectId).effort;
     subjects.add(s.subjectId);
     scheduledMinutes += minutes;
@@ -175,7 +175,13 @@ export function createScheduleEvaluator(input, asOf, options = {}) {
   const through = daysBetween(monday, phase.planUntil);
   const endDay = Number.isFinite(through) ? Math.min(7, through + 1) : 7;
   const horizon = Math.max(1, endDay - firstDay);
-  const { capacity, validate } = scheduleConstraints(phase, asOf, firstDay * 1440);
+  const { capacity, validate } = scheduleConstraints(phase, asOf, firstDay * 1440, options.recurring);
+  // Like the default handoff, these are allowances inside nominal timetable
+  // minutes. They never add credit or change the live Pomodoro settings.
+  const planning = options.planningMinutes ?? phase.planningMinutes ?? HANDOFF_MINUTES;
+  const rest = options.breakMinutes ?? phase.breakMinutes ?? 0;
+  if (![planning, rest].every(n => Number.isSafeInteger(n) && n >= 0))
+    throw new RangeError("Use nonnegative whole minutes for breaks and planning.");
   const preferred = options.preferredDailySubjects ?? phase.preferredDailySubjects ?? 2;
   if (!Number.isInteger(preferred) || preferred < 1) throw new RangeError("Choose a positive daily subject count.");
   const weights = {};
@@ -196,7 +202,7 @@ export function createScheduleEvaluator(input, asOf, options = {}) {
     const { violations, slots } = validate(candidate);
     const ordered = slots.filter(s => courses.has(s.subjectId)).sort(chronological);
     const days = capacity.map((minutes, day) =>
-      dailyMetrics(day, minutes, ordered.filter(s => s.day === day), courses, preferred));
+      dailyMetrics(day, minutes, ordered.filter(s => s.day === day), courses, preferred, planning + rest));
     let useful = 0;
     const rewards = { frequency: 0, spacing: 0, urgency: 0, preference: 0, stability: 0 };
     const subjects = targets.map(c => {

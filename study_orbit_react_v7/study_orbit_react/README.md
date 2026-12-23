@@ -231,8 +231,10 @@ workflow, changing constraints, and how suggestions adapt to your available time
 **Fill and lock:** recommendations and generated study sessions now use whole or
 half hours and prefer two- to three-hour blocks. Shorter blocks can cover
 smaller goals or fit limited availability. **Fill timetable** keeps manual and
-locked sessions and fills the remaining space. Fill avoids putting a course in
-separate periods of the same study day and explains unmet goals. Select
+locked sessions and fills the remaining space. Fill can use separate periods for a
+course on the same day. It checks deadlines and weekly limits before comparing
+timetable quality. **Study needs → Fill preferences** sets the start date,
+preferred subjects per day and estimated planning and break time. Select
 **Flexible study time** to reserve time for any subject with its own weekly goal. Preset windows
 now contain only the type and times; the optional location/label field is gone.
 

@@ -46,7 +46,7 @@ function phase(windows, goals = { math: 3, law: 3 }, fixed = []) {
   );
 }
 
-/** @brief Assert the actual generated schedule obeys unit, availability, identity and continuity rules. */
+/** @brief Assert the actual generated schedule obeys unit, availability, identity and overlap rules. */
 function checkFill(input, output) {
   const originalLocks = input.slots.filter(preserveSession);
   assert.deepEqual(
@@ -63,11 +63,6 @@ function checkFill(input, output) {
     assert.equal((slot.end - slot.start) % 30, 0);
     assert.ok(slot.end - slot.start >= 30 && slot.end - slot.start <= 180);
   }
-  for (let day = 0; day < 7; day++)
-    for (const subject of output.subjects) {
-      if (subjectRuns(originalLocks, day, subject.id).length <= 1)
-        assert.ok(subjectRuns(output.slots, day, subject.id).length <= 1);
-    }
   for (let i = 0; i < output.slots.length; i++)
     for (let j = i + 1; j < output.slots.length; j++)
       assert.equal(slotsOverlap(output.slots[i], output.slots[j]), false);
@@ -101,7 +96,7 @@ test("rank suggestions and hour text never expose arbitrary fractional recommend
   });
 });
 
-test("a realistic six-course week fills 49 hours without scattered repeats or tiny sessions", () => {
+test("a realistic six-course week fills 49 hours with compact sessions", () => {
   const input = phase(starterWindows("classic"), {
     math: 0,
     law: 0,
@@ -126,7 +121,7 @@ test("a realistic six-course week fills 49 hours without scattered repeats or ti
   assert.deepEqual(adaptToAvailability(filled).slots, filled.slots);
 });
 
-test("one course cannot occupy both disconnected periods of the same study day", () => {
+test("one course can occupy both disconnected periods of the same study day", () => {
   const input = phase(
     [
       { start: 540, end: 660 },
@@ -136,11 +131,9 @@ test("one course cannot occupy both disconnected periods of the same study day",
   );
   const filled = adaptToAvailability(input);
   checkFill(input, filled);
-  assert.equal(scheduledHours(filled), 2);
+  assert.equal(scheduledHours(filled), 4);
   assert.equal(filled.targetHours.math, 4);
-  assert.ok(
-    planningWarnings(filled).some((warning) => warning.includes("continuous")),
-  );
+  assert.equal(subjectRuns(filled.slots, 0, "math").length, 2);
 });
 
 test("the search can leave an early short window free to place a longer continuous block later", () => {
@@ -206,7 +199,7 @@ test("a later protected session can have a same-course continuation without a se
   assert.deepEqual(hoursBySubject(filled), { math: 6, law: 3 });
 });
 
-test("disjoint user locks are preserved as reported exceptions and do not create more repeats", () => {
+test("disjoint user locks stay in place while the same course fills other gaps", () => {
   const fixed = [
     {
       id: "morning",
@@ -228,10 +221,8 @@ test("disjoint user locks are preserved as reported exceptions and do not create
   const input = phase([{ start: 540, end: 1080 }], { math: 5, law: 3 }, fixed);
   const filled = adaptToAvailability(input);
   checkFill(input, filled);
-  assert.equal(
-    filled.slots.filter((slot) => slot.subjectId === "math").length,
-    2,
-  );
+  assert.deepEqual(hoursBySubject(filled), input.targetHours);
+  assert.equal(scheduledHours(filled), 8);
   assert.ok(
     planningWarnings(filled).some((warning) =>
       warning.includes("separate locked"),
@@ -325,7 +316,6 @@ function exhaustiveMinutes(cells, goals) {
       if ((used[subjectId] || 0) >= goals[subjectId] * 2) continue;
       const slot = { ...cells[index], subjectId };
       const proposed = [...slots, slot];
-      if (subjectRuns(proposed, 0, subjectId).length > 1) continue;
       visit(index + 1, proposed, {
         ...used,
         [subjectId]: (used[subjectId] || 0) + 1,

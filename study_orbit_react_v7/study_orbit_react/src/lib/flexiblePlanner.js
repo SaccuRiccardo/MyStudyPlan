@@ -17,7 +17,7 @@ import {
   isHalfHourGoal,
 } from "./halfHours.js";
 import {
-  fillTimetable,
+  optimiseTimetable,
   subjectRuns,
 } from "./fillTimetable.js";
 import { preserveSession, SHORT_STUDY_BLOCK_MINUTES } from "./studyBlocks.js";
@@ -46,7 +46,7 @@ export function suggestForAvailability(phase, asOf = dateKey(new Date())) {
 }
 
 /** @brief Fill whole/half-hour sessions using several combinations, preserving locks and original goals. */
-export function adaptToAvailability(phase, blockOptions) {
+export function suggestTimetable(phase, options) {
   const next = clone(phase);
   // Older exports may contain minute-level recommendations; convert those goals only when refilling.
   next.targetHours = Object.fromEntries(
@@ -55,18 +55,13 @@ export function adaptToAvailability(phase, blockOptions) {
       roundHalfHours(next.targetHours[subject.id] || 0),
     ]),
   );
-  const preserved = next.slots.filter(preserveSession);
-  const existingHours = hoursBySubject({ ...next, slots: preserved });
-  const requested = Object.fromEntries(
-    next.subjects.map((subject) => [
-      subject.id,
-      halfHourUnits(
-        (next.targetHours[subject.id] - (existingHours[subject.id] || 0)) * 60,
-      ),
-    ]),
-  );
-  next.slots = fillTimetable(next, requested, blockOptions);
-  return next;
+  const { slots, ...report } = optimiseTimetable(next, options);
+  next.slots = slots;
+  return { phase: next, report };
+}
+
+export function adaptToAvailability(phase, options) {
+  return suggestTimetable(phase, options).phase;
 }
 
 /** @brief Validate real timetable errors while treating requested hours as flexible goals. */
@@ -188,14 +183,14 @@ export function planningWarnings(phase) {
       warnings.push(
         `${sessionLabel(phase, slot)} is outside the initial study availability. You can keep and save this extra time, or adjust the session or availability to match.`,
       );
+  const preserved = phase.slots.filter(preserveSession);
   for (let day = 0; day < 7; day++)
     for (const subject of phase.subjects)
-      if (subjectRuns(phase.slots, day, subject.id).length > 1)
+      if (subjectRuns(preserved, day, subject.id).length > 1)
         warnings.push(
-          `${subject.name} has separate sessions on ${DAYS[day]}. Your manual sessions can be saved; a continuous stretch is only a recommendation used by autofill.`,
+          `${subject.name} has separate sessions on ${DAYS[day]}. Fill keeps your manual choices.`,
         );
   const fixed = phase.slots.filter((slot) => slot.fixed || slot.protected);
-  const preserved = phase.slots.filter(preserveSession);
   const capacity =
     preserved.reduce((sum, slot) => sum + (slot.end - slot.start) / 60, 0) +
     studyWindows(phase.availability?.windows || [], preserved).reduce(
@@ -219,7 +214,7 @@ export function planningWarnings(phase) {
   ).reduce((sum, window) => sum + window.end - window.start, 0);
   if (freeMinutes > 0 && targetSum(phase) > scheduledHours(phase) + 1 / 120)
     warnings.push(
-      "Some preset time is free. Fill keeps existing choices and prefers one continuous stretch per course each day. Add a manual session or adjust availability to cover unmet goals.",
+      "Some preset time is free. Check deadlines, subject limits and the length of the remaining windows.",
     );
   if (phase.slots.some((slot) =>
     slot.subjectId && slot.end - slot.start < SHORT_STUDY_BLOCK_MINUTES,

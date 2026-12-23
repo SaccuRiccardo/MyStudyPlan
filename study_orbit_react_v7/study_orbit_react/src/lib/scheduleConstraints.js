@@ -1,7 +1,7 @@
 import { cutoffMinutes, planningWindows, requiredBy } from "./allocationEngine.js";
 import { studyWindows, validWindow } from "./availability.js";
 import { slotsOverlap } from "./planner.js";
-import { isGeneratedSession, MAX_STUDY_BLOCK_MINUTES } from "./studyBlocks.js";
+import { isGeneratedSession, MAX_STUDY_BLOCK_MINUTES, preserveSession } from "./studyBlocks.js";
 import { HALF_HOUR_MINUTES } from "./halfHours.js";
 
 export const locked = s => s.fixed || s.protected;
@@ -25,17 +25,20 @@ function matches(lock, slot) {
 }
 
 /** Check the complete candidate against immutable phase data, including locks. */
-export function scheduleConstraints(phase, asOf, from) {
+export function scheduleConstraints(phase, asOf, from, recurring) {
   const locks = phase.slots.filter(locked);
+  // A partial refill keeps earlier manual work. It still needs to fit the
+  // original availability, and never credits a future deadline.
+  const priorManual = phase.slots.filter(s => !locked(s) && preserveSession(s) && startOf(s) < from);
   const windows = phase.availability?.windows ?? [];
   const valid = windows.filter(validWindow);
   const available = studyWindows(valid);
   // No speculative recovery buffers. The current generator permits touching blocks.
-  const open = planningWindows({ ...phase, availability: { windows: valid }, slots: [] }, asOf);
+  const open = planningWindows({ ...phase, availability: { windows: valid }, slots: [] }, asOf, { recurring });
   const capacity = Array(7).fill(0);
   for (const w of open)
     if (w.end - w.start >= HALF_HOUR_MINUTES) capacity[w.day] += w.end - w.start;
-  for (const s of locks)
+  for (const s of [...locks, ...priorManual])
     if (endOf(s) <= from && covers(available, s)) capacity[s.day] += s.end - s.start;
   const cutoffs = new Map(phase.subjects.map(s => [s.id, cutoffMinutes(s, asOf)]));
   const invalidWindows = valid.length !== windows.length;
@@ -57,7 +60,8 @@ export function scheduleConstraints(phase, asOf, from) {
       ids.add(s.id);
       const original = locks.some(lock => matches(lock, s));
       if (locked(s) && !original) report("unexpectedLock");
-      if (!covers(original ? available : open, s)) report("outsideAvailability");
+      const earlier = !isGeneratedSession(s) && priorManual.some(m => matches(m, s));
+      if (!covers(original || earlier ? available : open, s)) report("outsideAvailability");
       if (isGeneratedSession(s)) {
         if (s.end - s.start > MAX_STUDY_BLOCK_MINUTES) report("blockTooLong");
         if ((s.end - s.start) % HALF_HOUR_MINUTES) report("invalidDuration");
@@ -92,7 +96,7 @@ export function subjectRequirements(phase, subject, asOf, from, targetMinutes) {
         endOf(s) <= cutoff ? sum + s.end - s.start : sum, 0);
       const missingMinutes = Math.max(0, requiredMinutes - placedMinutes);
       const lateMinutes = Math.min(missingMinutes, futureMinutes - placedMinutes);
-      return { date, requiredMinutes, placedMinutes, missingMinutes, lateMinutes,
+      return { date, cutoff, requiredMinutes, placedMinutes, missingMinutes, lateMinutes,
         unscheduledMinutes: missingMinutes - lateMinutes, satisfied: !missingMinutes };
     });
     const deadlineDeficit = Math.max(0, ...deadlines.map(d => d.missingMinutes));

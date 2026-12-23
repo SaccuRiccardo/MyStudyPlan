@@ -14,8 +14,8 @@
    enter each course's hours yourself. These hours are goals, not a required total.
 6. Continue to build your own timetable using **Add time slot**, or explicitly choose
    **Fill timetable** for suggestions. Continue never generates or replaces sessions. If 55 hours are wanted
-   but only 42 are available, the scheduler shares those 42 hours proportionally to
-   your requested goals, preserving the 55-hour request for comparison. It does not
+   but only 42 are available, Fill prioritises required work and shares the remaining
+   time across goals, preserving the 55-hour request for comparison. It does not
    silently invent evening sessions or force you to reduce the numbers.
 7. Edit sessions, then **Lock** any course/time allocation you want to keep. Review shows scheduled versus wanted
    hours per subject. Shortfalls are warnings: you may save a useful partial plan.
@@ -27,7 +27,7 @@
 Edit the active phase, go to **Availability**, change the blocked periods, then use
 **Fill timetable** in **Timetable**. You can also copy in an updated saved
 preset. Locked sessions stay in place; conflicts with a new constraint must be
-resolved explicitly. Fill replaces unlocked sessions with a new suggestion. Unlock a session before editing its course or times.
+resolved explicitly. Fill can replace unlocked suggestions. Unlock a session before editing its course or times.
 Unchanged sessions keep their IDs and completion; genuinely changed sessions get
 new IDs so old completion is not transferred to unrelated work.
 
@@ -45,16 +45,18 @@ when opening the new builder.
 
 The effort priorities (Intensive, High effort, Steady, Maintenance) only provide initial
 needs. Manually requested hours take priority over those suggestions, including when sharing scarce time. Recommendations and generated sessions
-use whole or half hours only (for example, 12 or 12.5 hours). Autofill gives each course one
-continuous stretch per study day. A gap ends that stretch. **Fill timetable**
+use whole or half hours only (for example, 12 or 12.5 hours). A course can return after a gap on the same day. **Fill timetable**
 keeps manual and locked sessions and fits new study into the remaining windows.
 It prefers two- to three-hour blocks and uses shorter blocks when they help
 cover the goal. A long stretch may contain multiple adjacent blocks. Spare
 windows stay available for future fills, and partial timetables can be saved.
 
-Capacity and progress use scheduled hours. New generated blocks keep their
-full productive duration. Breaks and optional end-of-block planning are
-separate. Saved blocks from earlier versions retain their existing timing.
+Open **Study needs → Fill preferences** to choose a start date for this draft.
+The current Monday gives a full weekly template. Choose a later day for the
+remainder of that week. Fill prefers two subjects a day by default and can
+schedule more. Weekly targets, deadlines and progress use scheduled minutes.
+The focus estimate deducts planning (default 10 minutes) and breaks (default
+zero) inside each block. These estimates leave live timer settings unchanged.
 
 ## Responsiveness and buttons
 
@@ -97,10 +99,8 @@ For example, if Mathematics must be Monday 09:00–12:00:
    fills the remaining preset space. **Unlock** lets you edit it again.
 
 Locks survive saving and reopening the app. Protected existing commitments remain
-locked. A course can extend directly before/after its locked session, but cannot
-reappear after a break or another course that day. Separate same-course sessions
-that you explicitly lock are preserved as exceptions, with an explanation rather
-than silently moving your choices.
+locked. Fill can extend a course before or after a lock or use a separate
+period on the same day. It keeps manual choices even when they are unlocked.
 
 Manual goals snap to the nearest half hour when leaving the input. Older goals
 are rounded in the planner draft; the saved plan changes only when you save.
@@ -113,32 +113,28 @@ editors. Older JSON files containing those fields remain compatible.
 
 ### How the search works
 
-`src/lib/halfHours.js` does allocation arithmetic in integer 30-minute units.
-`src/lib/fillTimetable.js` explores a bounded set of timetable alternatives, keeps
-both compact sessions and fair-share alternatives, and retains only the best
-version of equivalent future decisions. It tries stretches of at least 90
-minutes first and allows shorter stretches if they place more study time.
-`src/lib/studyBlocks.js` splits each generated stretch into half-hour blocks
-of at most 180 minutes and can return alternative partitions. Its ranking
-prefers fewer short blocks and uses subject effort as a configurable preference
-for the longest blocks. Stable IDs are reused for unchanged sessions.
-The bounded search makes best-fit suggestions. Existing sessions and the single
-daily stretch rule can leave a goal unmet even with enough raw weekly hours.
-Those deficits remain visible, and partial plans can still be saved.
+Fill reserves free half-hours for cumulative deadlines, weekly minimums and
+goals, respecting each exam cutoff. It tries several orders and visit lengths.
+The evaluator compares complete proposals, including the existing timetable.
+Local moves exchange runs, move study into gaps and try alternative block
+partitions. Only an improvement in the evaluator's priority order can replace
+the best proposal. Unchanged sessions reuse their IDs.
 
-Additional regressions verify no repeated disjoint course sessions, half-hour
-precision, preserved locks and stable IDs, later locked sessions, old-data
-compatibility, and a complete six-course 49-hour week. The achieved fills also
-match independent exhaustive enumeration on small gapped plans. The Chromium
-workflow checks Fill from course allocation, manual rounding, 09:00–12:00 locking,
-refilling, save/reload, unlocking and changing the course, and phone-width editing.
+The search tests at most 1,200 candidates, with smaller budgets for large
+weeks. It reports remaining minutes and distinguishes a proven capacity or
+limit conflict from a search limit or an unsuccessful search. It cannot
+guarantee the best possible timetable. Review changes before **Save phase**.
 
+Run `node scripts/benchmark-timetable.mjs` from the app directory for repeatable
+fixtures and preference comparisons. Pass the app directory of a second
+checkout as an argument to compare its Fill implementation with the same
+evaluator. Runtime is the median of three fills per fixture.
 
 ## Reserve time without choosing a course
 
 In **Subjects**, select **Flexible study time**. It adds **Flexible study** to the
 phase, with its own priority and weekly-hour goal. Fill treats it like a study
-activity and applies the same 90-minute minimum and 2h+ preference. Use those
+activity and applies the same block preferences. Use those
 sessions for whichever subject needs attention that day. Its hours and completion
 stay separate from named courses; reserving or completing it does not claim that
 you studied a particular course. Rename it if another label suits you better.
@@ -162,8 +158,8 @@ through the phase builder, editing goals, or changing availability never trigger
 a fill. Add your own sessions with **Add time slot**: defaults use the first free
 study window on that day, continuing directly from a preceding session when space
 allows. Change their subjects and times as needed. The preset remains an independent
-availability copy. Fill deliberately replaces unlocked sessions, so lock any manual
-choices you want to retain before requesting suggestions.
+availability copy. Fill keeps manual choices and locks.
+Lock a generated suggestion to keep it during the next fill.
 
 
 ## Save the plan you actually entered

@@ -5,7 +5,7 @@ import {
   splitTimetableRow,
 } from "../lib/manualTimetable.js";
 import { roundHalfHours, isHalfHourGoal } from "../lib/halfHours.js";
-import { weeklyLimitErrors } from "../lib/allocationEngine.js";
+import { boundsErrors, weeklyLimitErrors } from "../lib/allocationEngine.js";
 import { preserveSession } from "../lib/studyBlocks.js";
 import AvailabilityEditor from "./AvailabilityEditor.jsx";
 import PriorityEditor from "./PriorityEditor.jsx";
@@ -19,7 +19,7 @@ import {
 import {
   useAvailability,
   suggestForAvailability,
-  adaptToAvailability,
+  suggestTimetable,
   flexibleErrors,
   planningWarnings,
 } from "../lib/flexiblePlanner.js";
@@ -37,7 +37,7 @@ import {
   CheckCircle2,
   AlertTriangle,
 } from "lucide-react";
-import { DAYS, dateKey, duration, formatHours, formatSlotTime } from "../lib/time.js";
+import { DAYS, dateKey, duration, formatHours, formatSlotTime, HANDOFF_MINUTES, mondayFor, parseDate } from "../lib/time.js";
 import {
   clone,
   freshPhase,
@@ -149,11 +149,13 @@ export default function PhasePlanner({
   const [fillNotice, setFillNotice] = useState("");
   const [filling, setFilling] = useState(false);
   const asOf = dateKey(new Date());
+  const [fillFrom, setFillFrom] = useState(() => dateKey(mondayFor(new Date())));
   const effortLabel = (subject) => draft.smartPlanning
     ? `Effort ${effortOf(subject)}/10 · Priority ${priorityOf(subject, asOf).score.toFixed(2)}`
     : priorityLabel(subject.tier);
   /** @brief Apply an isolated edit to the current planner draft. */
   const update = (fn) => {
+    setFillNotice("");
     setDraft((current) => {
       const next = clone(current);
       return syncAvailabilityRows(fn(next) || next);
@@ -221,7 +223,6 @@ export default function PhasePlanner({
       Object.assign(item, patch);
       if (patch.fixed === undefined) item.generated = false;
     });
-    setFillNotice("");
   };
   /** @brief Convert the time input and day offset into study-day minutes. */
   const changeTime = (slot, field, time, offset) => {
@@ -245,7 +246,7 @@ export default function PhasePlanner({
           slot.end - slot.start >= 2,
       );
       if (freeRow) {
-        setDraft((current) => splitTimetableRow(current, freeRow.id));
+        update((d) => splitTimetableRow(d, freeRow.id));
         return;
       }
     }
@@ -296,6 +297,9 @@ export default function PhasePlanner({
       slots: preserved,
     });
     if (errors.length) return setError(errors[0]);
+    if (!fillFrom) return setError("Choose a start date for Fill in Study needs.");
+    const limitError = draft.subjects.flatMap(weeklyLimitErrors)[0];
+    if (limitError) return setError(limitError);
     setFilling(true);
     setError("");
     setFillNotice("");
@@ -303,12 +307,30 @@ export default function PhasePlanner({
       await new Promise((resolve) =>
         requestAnimationFrame(() => setTimeout(resolve, 0)),
       );
-      const next = adaptToAvailability(draft);
+      const { phase: next, report } = suggestTimetable(draft, {
+        asOf: fillFrom, recurring: parseDate(fillFrom).getDay() === 1,
+      });
+      const { status, evaluation, reason } = report;
+      if (!evaluation.valid)
+        return setError("Fill kept your draft unchanged. Check that manual and locked sessions fit the selected dates and availability.");
+      const outcome = {
+        complete: "All weekly goals and requirements covered.",
+        infeasible: reason,
+        "budget-exhausted": "Search limit reached. A complete timetable may still be possible.",
+        "not-found": "No complete timetable found. A different arrangement may work.",
+      }[status];
       setDraft(copyAvailabilityRows(next));
       setStep(3);
       setVisited((value) => Math.max(3, value));
       setFillNotice(
-        `Scheduled ${formatHours(scheduledHours(next))}h. Kept ${preserved.length} manual or locked session${preserved.length === 1 ? "" : "s"}. Review any unmet goals below.`,
+        [
+          `Scheduled ${formatHours(scheduledHours(next))}h from ${fillFrom}. Kept ${preserved.length} manual or locked session${preserved.length === 1 ? "" : "s"}.`,
+          outcome,
+          `${evaluation.unallocatedMinutes} min unallocated.`,
+          evaluation.excessMinutes ? `${evaluation.excessMinutes} min above goals.` : "",
+          `Estimated focus time is ${formatHours(evaluation.productiveMinutes / 60)}h after planning and breaks.`,
+          ...boundsErrors(next, fillFrom),
+        ].filter(Boolean).join(" "),
       );
     } catch (error) {
       setError(`Could not fill the timetable: ${error.message}`);
@@ -741,6 +763,7 @@ export default function PhasePlanner({
                     const suggested = suggestForAvailability(draft, asOf);
                     if (suggested.allocationErrors?.length)
                       return setError(suggested.allocationErrors.join(" "));
+                    setFillNotice("");
                     setDraft(suggested);
                     setError("");
                   }}
@@ -823,12 +846,42 @@ export default function PhasePlanner({
                   </div>
                 ))}
               </div>
+              <details className="fill-options">
+                <summary>Fill preferences</summary>
+                <div className="hours-metrics">
+                  <label>
+                    Fill from
+                    <input type="date" value={fillFrom} onChange={(e) => {
+                      setFillFrom(e.target.value);
+                      setFillNotice("");
+                    }} />
+                  </label>
+                  {[
+                    ["preferredDailySubjects", "Preferred subjects per day", 2, 1],
+                    ["planningMinutes", "Planning minutes per block", HANDOFF_MINUTES, 0],
+                    ["breakMinutes", "Break minutes per block", 0, 0],
+                  ].map(([key, label, fallback, min]) => (
+                    <label key={key}>
+                      {label}
+                      <input type="number" min={min} step="1" value={draft[key] ?? fallback}
+                        onChange={(e) => update((phase) => {
+                          const n = Number(e.target.value);
+                          if (e.target.value === "") delete phase[key];
+                          else if (Number.isSafeInteger(n) && n >= min) phase[key] = n;
+                        })} />
+                    </label>
+                  ))}
+                </div>
+                <p>Choose Monday for a full weekly template or a later day for the rest of that week.
+                  The date applies to this draft only. Fill can exceed the preferred subject count.
+                  Planning and breaks reduce estimated focus time within each block. Weekly goals use scheduled time.</p>
+              </details>
               <p className="hint-block">
                 Goals and limits are in hours per week, in half-hour steps. Editing a goal keeps it in future suggestions.
               </p>
               <p className="hint-block">
                 {targetSum(draft) > capacity
-                  ? "Your goals exceed available time. If you choose Fill timetable, it will share available hours proportionally and keep your original goals visible."
+                  ? "Your goals exceed available time. If you choose Fill timetable, it will prioritise requirements and share remaining time while keeping your goals visible."
                   : "Spare time can stay free. You do not need to fill every window or match an exact weekly total."}
               </p>
             </>
@@ -857,8 +910,8 @@ export default function PhasePlanner({
                 sessions. Fill timetable keeps manual and locked sessions and
                 refreshes unlocked suggestions. It prefers two- to three-hour
                 blocks and uses shorter blocks when they help cover a goal.
-                Adjacent blocks can form a continuous stretch for one course
-                on a study day.
+                A subject can return after a gap. Fill starts on {fillFrom || "the date you choose"}
+                and uses the preferences in Study needs.
               </p>
               {fillNotice && (
                 <p className="form-success" role="status">
@@ -978,11 +1031,7 @@ export default function PhasePlanner({
                                   !!slot.fixed || slot.end - slot.start < 2
                                 }
                                 aria-label={`Split ${day} ${formatSlotTime(slot.start)} session`}
-                                onClick={() =>
-                                  setDraft((current) =>
-                                    splitTimetableRow(current, slot.id),
-                                  )
-                                }
+                                onClick={() => update((d) => splitTimetableRow(d, slot.id))}
                               >
                                 Split
                               </button>
