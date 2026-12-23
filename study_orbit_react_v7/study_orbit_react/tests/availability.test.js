@@ -99,9 +99,9 @@ test("under-budget and zero requests keep spare capacity for later without inven
   const { phase } = fixture();
   phase.targetHours = { math: 1, law: 0 };
   const fitted = adaptToAvailability(phase);
-  assert.equal(scheduledHours(fitted), 0);
+  assert.equal(scheduledHours(fitted), 1);
   assert.ok(
-    planningWarnings(fitted).some((warning) => warning.includes("below 1.5h")),
+    planningWarnings(fitted).some((warning) => warning.includes("shorter than 90")),
   );
   fitted.targetHours = { math: 8, law: 2 };
   assert.equal(scheduledHours(adaptToAvailability(fitted)), 10);

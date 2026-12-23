@@ -1,3 +1,6 @@
+import { composeStudyBlocks, MAX_STUDY_BLOCK_MINUTES } from "./studyBlocks.js";
+import { effortOf } from "./priorityEngine.js";
+import { HALF_HOUR_MINUTES } from "./halfHours.js";
 import { toolsError } from "./tools.js";
 import { normalizePomodoro } from "./pomodoro.js";
 import { DAYS, WEEK_MINUTES, duration, formatHours } from "./time.js";
@@ -130,12 +133,16 @@ export function autoFill(phase) {
       Math.round(Number(next.targetHours[s.id] || 0) * 60),
     ]),
   );
-  const fixed = next.slots.filter((s) => s.fixed || s.protected);
+  // Legacy templates use assigned rows as capacity. Explicit manual rows
+  // created by the newer planner are kept alongside the locks.
+  const preserved = (slot) => slot.fixed || slot.protected ||
+    (slot.subjectId && slot.generated === false);
+  const fixed = next.slots.filter(preserved);
   for (const slot of fixed)
     remaining[slot.subjectId] =
       (remaining[slot.subjectId] || 0) - (slot.end - slot.start);
   const flexible = next.slots
-    .filter((s) => !s.fixed && !s.protected)
+    .filter((slot) => !preserved(slot))
     .sort((a, b) => a.day - b.day || a.start - b.start);
   const filled = [];
   let lastSubject = null;
@@ -178,19 +185,31 @@ export function autoFill(phase) {
       if (!options.length) break;
       const chosen = options[0];
       const minutes = Math.min(capacity, remaining[chosen.id]);
-      filled.push({
-        id: cursor === base.start ? base.id : uid(),
-        day: base.day,
-        start: cursor,
-        end: cursor + minutes,
-        subjectId: chosen.id,
-        fixed: false,
-        group: base.group || base.id,
-        autoFillRange: { start: base.start, end: base.end },
-      });
+      // Older plans accepted minute-level goals. Keep their exact durations,
+      // with the same per-block maximum used for half-hour goals.
+      const [blocks] = minutes % HALF_HOUR_MINUTES === 0
+        ? composeStudyBlocks(minutes, { effort: effortOf(chosen), alternatives: 1 })
+        : [Array.from(
+            { length: Math.ceil(minutes / MAX_STUDY_BLOCK_MINUTES) },
+            (_, index) => ({
+              studyMinutes: Math.min(MAX_STUDY_BLOCK_MINUTES, minutes - index * MAX_STUDY_BLOCK_MINUTES),
+            }),
+          )];
+      for (const { studyMinutes } of blocks) {
+        filled.push({
+          id: cursor === base.start ? base.id : uid(),
+          day: base.day,
+          start: cursor,
+          end: cursor + studyMinutes,
+          subjectId: chosen.id,
+          fixed: false,
+          group: base.group || base.id,
+          autoFillRange: { start: base.start, end: base.end },
+        });
+        cursor += studyMinutes;
+      }
       remaining[chosen.id] -= minutes;
       lastSubject = chosen.id;
-      cursor += minutes;
     }
   }
   next.slots = [...fixed, ...filled].sort(

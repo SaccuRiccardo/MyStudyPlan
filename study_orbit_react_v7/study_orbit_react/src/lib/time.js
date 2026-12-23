@@ -82,20 +82,24 @@ export function getSchedulePosition(phase, now = new Date()) {
   events.sort((a, b) => a.start - b.start || a.end - b.end);
   let previous = null;
   for (const event of events) {
-    const handoffEnd = previous
+    const handoffEnd = previous &&
+      previous.slot.generated !== true && event.slot.generated !== true
       ? previous.end.getTime() + HANDOFF_MINUTES * 60000
       : -Infinity;
     event.actualStart = new Date(Math.max(event.start.getTime(), handoffEnd));
     if (event.actualStart < event.end) previous = event;
   }
+  const study = events.find(
+    (event) => now >= event.actualStart && now < event.end,
+  );
+  // Handoffs around generated blocks use gaps, leaving both adjacent
+  // sessions' productive time intact.
   const handoff = events.find(
     (event) =>
+      !(study && (study.slot.generated === true || event.slot.generated === true)) &&
       event.actualStart < event.end &&
       now >= event.end &&
       now < new Date(event.end.getTime() + HANDOFF_MINUTES * 60000),
-  );
-  const study = events.find(
-    (event) => now >= event.actualStart && now < event.end,
   );
   const event = handoff || study || null;
   const next =

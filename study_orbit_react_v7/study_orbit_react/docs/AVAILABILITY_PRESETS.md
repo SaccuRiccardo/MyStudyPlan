@@ -46,20 +46,15 @@ when opening the new builder.
 The effort priorities (Intensive, High effort, Steady, Maintenance) only provide initial
 needs. Manually requested hours take priority over those suggestions, including when sharing scarce time. Recommendations and generated sessions
 use whole or half hours only (for example, 12 or 12.5 hours). Autofill gives each course one
-continuous stretch per study day; a gap ends that stretch. **Fill timetable** tries
-several combinations to place useful study time while keeping locks and avoiding
-scattered repeats. New study stretches must last at least **90 minutes**; among
-equally full plans, the search prefers **2 hours or longer**, then balances goals
-and reduces course changes. Short gaps stay free. A weekly goal below 1.5h cannot
-create a standalone session. Existing locked sessions keep their exact times,
-including shorter commitments; touching extensions count as one continuous stretch. Spare windows stay
-available for future refits even if today's goals use only part of the week.
-You can save a phase without sessions while waiting for the university timetable.
+continuous stretch per study day. A gap ends that stretch. **Fill timetable**
+keeps manual and locked sessions and fits new study into the remaining windows.
+It prefers two- to three-hour blocks and uses shorter blocks when they help
+cover the goal. A long stretch may contain multiple adjacent blocks. Spare
+windows stay available for future fills, and partial timetables can be saved.
 
-Capacity and progress use nominal scheduled time, as before. An adjacent session
-can lose its first ten minutes to the preceding session's planning handoff. This is
-not a measured study timer, an exam-deadline optimizer, or an automatic reader of
-free-text university constraints.
+Capacity and progress use scheduled hours. New generated blocks keep their
+full productive duration. Breaks and optional end-of-block planning are
+separate. Saved blocks from earlier versions retain their existing timing.
 
 ## Responsiveness and buttons
 
@@ -121,11 +116,14 @@ editors. Older JSON files containing those fields remain compatible.
 `src/lib/halfHours.js` does allocation arithmetic in integer 30-minute units.
 `src/lib/fillTimetable.js` explores a bounded set of timetable alternatives, keeps
 both compact sessions and fair-share alternatives, and retains only the best
-version of equivalent future decisions. It rejects new stretches under 90 minutes, places useful hours first, then prefers
-2h+ stretches, balances course goals and reduces switching. Stable IDs are reused for unchanged sessions.
-The search is bounded to keep the UI responsive; it is a best-fit suggestion,
-not a proof of a global optimum. Locks, breaks, and the single daily stretch rule
-can make a goal impossible even when the raw weekly hours appear sufficient.
+version of equivalent future decisions. It tries stretches of at least 90
+minutes first and allows shorter stretches if they place more study time.
+`src/lib/studyBlocks.js` splits each generated stretch into half-hour blocks
+of at most 180 minutes and can return alternative partitions. Its ranking
+prefers fewer short blocks and uses subject effort as a configurable preference
+for the longest blocks. Stable IDs are reused for unchanged sessions.
+The bounded search makes best-fit suggestions. Existing sessions and the single
+daily stretch rule can leave a goal unmet even with enough raw weekly hours.
 Those deficits remain visible, and partial plans can still be saved.
 
 Additional regressions verify no repeated disjoint course sessions, half-hour

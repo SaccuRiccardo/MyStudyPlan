@@ -83,7 +83,7 @@ study_orbit_react/
 
 **Phases:** Add your subjects → choose an effort priority (Intensive / High effort / Steady / Maintenance) → assign weekly hours → edit time slots and night-owl/3+2+2 presets → review differences and save. Create, edit, duplicate, delete and switch phases at any time. Protected mandatory lab/project blocks remain locked when editing the an existing phase.
 
-**Live sessions:** The current subject, upcoming subject, countdown, goals, completed blocks and subject allocations update live. Each session ends with a **10-minute next-step handoff**; if sessions touch, the next block begins 10 minutes late. Notes follow the **subject**, so they reappear on its next occurrence, including when the next block is on another day. Evening study is never silently added.
+**Live sessions:** The current subject, upcoming subject, countdown, goals, completed blocks and subject allocations update live. A **10-minute next-step handoff** can follow a session. New generated study blocks start at their scheduled time and use gaps for any handoff. Notes follow the **subject**, so they reappear on its next occurrence, including when the next block is on another day. Evening study is never silently added.
 
 **Study diary:** Click any calendar session, the daily schedule's subject, or a
 subject's **Study diary** button. Record **What I studied / did today**, goals,
@@ -229,8 +229,9 @@ workflow, changing constraints, and how suggestions adapt to your available time
 
 
 **Fill and lock:** recommendations and generated study sessions now use whole or
-half hours, favoring 2h+ study stretches with a 90-minute minimum. Use **Fill timetable** after assigning course goals, edit any session
-and **Lock** it, then fill the remaining space. Fill avoids putting a course in
+half hours and prefer two- to three-hour blocks. Shorter blocks can cover
+smaller goals or fit limited availability. **Fill timetable** keeps manual and
+locked sessions and fills the remaining space. Fill avoids putting a course in
 separate periods of the same study day and explains unmet goals. Select
 **Flexible study time** to reserve time for any subject with its own weekly goal. Preset windows
 now contain only the type and times; the optional location/label field is gone.

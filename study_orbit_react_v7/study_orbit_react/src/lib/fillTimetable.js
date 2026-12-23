@@ -1,4 +1,11 @@
 import { studyWindows } from "./availability.js";
+import { effortOf } from "./priorityEngine.js";
+import {
+  composeStudyBlocks,
+  preserveSession,
+  PREFERRED_STUDY_BLOCK_MINUTES,
+  SHORT_STUDY_BLOCK_MINUTES,
+} from "./studyBlocks.js";
 import {
   HALF_HOUR_MINUTES,
   halfHourUnits,
@@ -8,17 +15,17 @@ import {
 // Keep several alternatives instead of committing to the first subject that fits.
 // A bounded search keeps the planner responsive; it does not claim a mathematical optimum.
 const SEARCH_WIDTH = 1024;
-export const MIN_SESSION_MINUTES = 90;
-export const PREFERRED_SESSION_MINUTES = 120;
 
-/** Finish a continuous run, allowing short user locks but never a new tiny session. */
-function closeRun(state) {
-  if (state.generated && state.runMinutes < MIN_SESSION_MINUTES) return null;
+/** Finish a continuous run and count short stretches as a fallback. */
+function closeRun(state, allowShort) {
+  const tiny = state.generated && state.runMinutes < SHORT_STUDY_BLOCK_MINUTES;
+  if (tiny && !allowShort) return null;
   return {
     ...state,
+    tinyCount: state.tinyCount + Number(tiny),
     shortCount:
       state.shortCount +
-      (state.generated && state.runMinutes < PREFERRED_SESSION_MINUTES ? 1 : 0),
+      (state.generated && state.runMinutes < PREFERRED_STUDY_BLOCK_MINUTES ? 1 : 0),
     last: -1,
     runMinutes: 0,
     generated: false,
@@ -73,6 +80,7 @@ function timetableEvents(windows, fixed, subjectIndex) {
 function better(first, second) {
   return (
     second.filled - first.filled ||
+    first.tinyCount - second.tinyCount ||
     first.shortCount - second.shortCount ||
     first.penalty - second.penalty ||
     first.runCount - second.runCount
@@ -89,7 +97,7 @@ function keepAlternatives(candidates, width) {
   }
   const alternatives = [...distinct.values()];
   const coherent = (a, b) =>
-    b.filled - a.filled || a.runCount - b.runCount || a.penalty - b.penalty;
+    b.filled - a.filled || a.tinyCount - b.tinyCount || a.runCount - b.runCount || a.penalty - b.penalty;
   // Retain both long-session plans and fair-share plans, rather than scattering every course into every day.
   const compact = alternatives.sort(coherent).slice(0, Math.ceil(width / 2));
   const selected = new Set(compact);
@@ -101,23 +109,22 @@ function keepAlternatives(candidates, width) {
 }
 
 /** @brief Read the chosen half-hour assignments back as ordinary, contiguous study sessions. */
-function scheduledSlots(state, subjects, oldSlots) {
+function scheduledSlots(state, subjects, oldSlots, blockOptions) {
   const cells = [];
   for (let node = state.history; node; node = node.previous) cells.push(node);
-  const sessions = [];
+  const stretches = [];
   for (const cell of cells.reverse()) {
     const subjectId = subjects[cell.subjectIndex].id;
-    const previous = sessions.at(-1);
+    const previous = stretches.at(-1);
     if (
       previous &&
       previous.day === cell.day &&
       previous.subjectId === subjectId &&
-      previous.end === cell.start &&
-      cell.end - previous.start <= 720
+      previous.end === cell.start
     )
       previous.end = cell.end;
     else
-      sessions.push({
+      stretches.push({
         day: cell.day,
         start: cell.start,
         end: cell.end,
@@ -125,16 +132,25 @@ function scheduledSlots(state, subjects, oldSlots) {
         fixed: false,
       });
   }
-  const usedIds = new Set(
-    oldSlots
-      .filter((slot) => slot.fixed || slot.protected)
-      .map((slot) => slot.id),
-  );
+  const effortBySubject = new Map(subjects.map((subject) => [subject.id, effortOf(subject)]));
+  const sessions = stretches.flatMap((stretch) => {
+    const [blocks] = composeStudyBlocks(stretch.end - stretch.start, {
+      effortSensitivity: blockOptions.effortSensitivity,
+      effort: effortBySubject.get(stretch.subjectId),
+      alternatives: 1,
+    });
+    let cursor = stretch.start;
+    return blocks.map(({ studyMinutes }) => {
+      const start = cursor;
+      cursor += studyMinutes;
+      return { ...stretch, start, end: cursor, generated: true };
+    });
+  });
+  const usedIds = new Set(oldSlots.filter(preserveSession).map((slot) => slot.id));
   return sessions.map((slot) => {
     const previous = oldSlots.find(
       (old) =>
-        !old.fixed &&
-        !old.protected &&
+        !preserveSession(old) &&
         old.day === slot.day &&
         old.start === slot.start &&
         old.end === slot.end &&
@@ -150,8 +166,8 @@ function scheduledSlots(state, subjects, oldSlots) {
 }
 
 /** @brief Search combinations of half-hour sessions without moving locks or repeating a course in separate daily runs. */
-export function fillTimetable(phase, requestedUnits) {
-  const fixed = phase.slots.filter((slot) => slot.fixed || slot.protected);
+export function fillTimetable(phase, requestedUnits, blockOptions = {}) {
+  const fixed = phase.slots.filter(preserveSession);
   const subjects = phase.subjects.filter(
     (subject) =>
       requestedUnits[subject.id] > 0 ||
@@ -187,6 +203,44 @@ export function fillTimetable(phase, requestedUnits) {
     subjects.length > 12
       ? Math.max(16, Math.floor(1536 / subjects.length))
       : SEARCH_WIDTH;
+  const context = { events, subjects, requests, goals, locks, bits, width };
+  let best = searchTimetable(context, false);
+  // Try short blocks only when the preferred search leaves hours unplaced.
+  if (!best || best.filled < Math.min(capacity, wanted)) {
+    const fallback = searchTimetable(context, true);
+    if (fallback && (!best || fallback.filled > best.filled)) best = fallback;
+  }
+  return [
+    ...fixed,
+    ...(best ? scheduledSlots(best, subjects, phase.slots, blockOptions) : []),
+  ].sort((a, b) => a.day - b.day || a.start - b.start);
+}
+
+// Prune runs that cannot reach the preferred minimum even if the remaining
+// adjacent cells and any touching same-subject commitments are used.
+function canReachMinimum(events, eventIndex, subjectIndex, budget, minutes) {
+  const event = events[eventIndex];
+  let end = event.end;
+  for (
+    let i = eventIndex + 1;
+    minutes < SHORT_STUDY_BLOCK_MINUTES && i < events.length;
+    i++
+  ) {
+    const next = events[i];
+    if (next.day !== event.day || next.start !== end) break;
+    if (next.kind === "fixed") {
+      if (next.subjectIndex !== subjectIndex) break;
+      minutes += next.end - next.start;
+    } else {
+      if (budget-- <= 0) break;
+      minutes += HALF_HOUR_MINUTES;
+    }
+    end = next.end;
+  }
+  return minutes >= SHORT_STUDY_BLOCK_MINUTES;
+}
+
+function searchTimetable({ events, subjects, requests, goals, locks, bits, width }, allowShort) {
   let states = [
     {
       remaining: requests,
@@ -197,6 +251,7 @@ export function fillTimetable(phase, requestedUnits) {
       pending: -1,
       runMinutes: 0,
       generated: false,
+      tinyCount: 0,
       shortCount: 0,
       runCount: 0,
       history: null,
@@ -212,7 +267,7 @@ export function fillTimetable(phase, requestedUnits) {
         previous.day !== event.day ||
         previous.end !== event.start
       ) {
-        state = closeRun(state);
+        state = closeRun(state, allowShort);
         if (!state || state.pending >= 0) continue;
       }
       if (!previous || previous.day !== event.day) {
@@ -221,7 +276,7 @@ export function fillTimetable(phase, requestedUnits) {
       if (event.kind === "fixed") {
         const index = event.subjectIndex;
         if (state.last !== index) {
-          state = closeRun(state);
+          state = closeRun(state, allowShort);
           if (!state) continue;
         }
         if (index === undefined) {
@@ -243,14 +298,14 @@ export function fillTimetable(phase, requestedUnits) {
           last: index,
           pending: -1,
           runMinutes: Math.min(
-            PREFERRED_SESSION_MINUTES,
+            PREFERRED_STUDY_BLOCK_MINUTES,
             state.runMinutes + event.end - event.start,
           ),
         });
         continue;
       }
-      const closed = closeRun(state);
-      if (state.pending < 0 && closed) candidates.push(closed); // Short gaps stay free.
+      const closed = closeRun(state, allowShort);
+      if (state.pending < 0 && closed) candidates.push(closed);
       for (let index = 0; index < subjects.length; index++) {
         if (
           state.remaining[index] <= 0 ||
@@ -276,31 +331,12 @@ export function fillTimetable(phase, requestedUnits) {
         const remaining = [...base.remaining];
         remaining[index]--;
         const runMinutes = Math.min(
-          PREFERRED_SESSION_MINUTES,
+          PREFERRED_STUDY_BLOCK_MINUTES,
           base.runMinutes + HALF_HOUR_MINUTES,
         );
-        // Reject dead ends before pruning: this run must be able to reach 90 minutes,
-        // including a touching user lock, without exceeding the subject's goal.
-        let possible = runMinutes,
-          budget = remaining[index],
-          end = event.end;
-        for (
-          let nextIndex = eventIndex + 1;
-          possible < MIN_SESSION_MINUTES && nextIndex < events.length;
-          nextIndex++
-        ) {
-          const next = events[nextIndex];
-          if (next.day !== event.day || next.start !== end) break;
-          if (next.kind === "fixed") {
-            if (next.subjectIndex !== index) break;
-            possible += next.end - next.start;
-          } else {
-            if (budget-- <= 0) break;
-            possible += HALF_HOUR_MINUTES;
-          }
-          end = next.end;
-        }
-        if (possible < MIN_SESSION_MINUTES) continue;
+        if (!allowShort && !canReachMinimum(
+          events, eventIndex, index, remaining[index], runMinutes,
+        )) continue;
         const placed = requests[index] - base.remaining[index];
         const penalty =
           base.penalty +
@@ -330,12 +366,8 @@ export function fillTimetable(phase, requestedUnits) {
     states = keepAlternatives(candidates, width);
     previous = event;
   }
-  const best = states
-    .map(closeRun)
+  return states
+    .map((state) => closeRun(state, allowShort))
     .filter((state) => state && state.pending < 0)
     .sort(better)[0];
-  return [
-    ...fixed,
-    ...(best ? scheduledSlots(best, subjects, phase.slots) : []),
-  ].sort((a, b) => a.day - b.day || a.start - b.start);
 }

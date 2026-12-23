@@ -6,6 +6,7 @@ import {
 } from "../lib/manualTimetable.js";
 import { roundHalfHours, isHalfHourGoal } from "../lib/halfHours.js";
 import { weeklyLimitErrors } from "../lib/allocationEngine.js";
+import { preserveSession } from "../lib/studyBlocks.js";
 import AvailabilityEditor from "./AvailabilityEditor.jsx";
 import PriorityEditor from "./PriorityEditor.jsx";
 import { effortOf, priorityErrors, priorityOf } from "../lib/priorityEngine.js";
@@ -218,6 +219,7 @@ export default function PhasePlanner({
       const item = d.slots.find((item) => item.id === slotId);
       forgetAutoFillGroup(d, slotId);
       Object.assign(item, patch);
+      if (patch.fixed === undefined) item.generated = false;
     });
     setFillNotice("");
   };
@@ -287,11 +289,11 @@ export default function PhasePlanner({
   useDialog(dialogRef, close);
   /** @brief Search for a fill after painting feedback; locks are validated and preserved verbatim. */
   const fill = async () => {
-    const locked = draft.slots.filter((slot) => slot.fixed || slot.protected);
+    const preserved = draft.slots.filter(preserveSession);
     const errors = flexibleErrors({
       ...draft,
       name: draft.name || "Draft",
-      slots: locked,
+      slots: preserved,
     });
     if (errors.length) return setError(errors[0]);
     setFilling(true);
@@ -306,7 +308,7 @@ export default function PhasePlanner({
       setStep(3);
       setVisited((value) => Math.max(3, value));
       setFillNotice(
-        `Filled ${formatHours(scheduledHours(next))}h, favoring 2h+ sessions with a 90-minute minimum. ${locked.length} locked session${locked.length === 1 ? "" : "s"} kept. Review any unmet goals below.`,
+        `Scheduled ${formatHours(scheduledHours(next))}h. Kept ${preserved.length} manual or locked session${preserved.length === 1 ? "" : "s"}. Review any unmet goals below.`,
       );
     } catch (error) {
       setError(`Could not fill the timetable: ${error.message}`);
@@ -852,14 +854,11 @@ export default function PhasePlanner({
                 Your available periods are copied below with no subject
                 selected. Choose a subject for each period, adjust or split its
                 times, or leave it free. Unassigned rows are not saved as study
-                sessions. Fill timetable is optional: it replaces unlocked
-                sessions with suggestions. Edit a course and its times, then
-                lock that session to keep it in place. Fill timetable searches
-                the remaining space in half-hour increments, prefers sessions of
-                2 hours or longer, and never creates a new study stretch under
-                90 minutes. Short gaps stay free. Each course stays in one
-                continuous stretch per study day. Unlock a session before
-                changing it.
+                sessions. Fill timetable keeps manual and locked sessions and
+                refreshes unlocked suggestions. It prefers two- to three-hour
+                blocks and uses shorter blocks when they help cover a goal.
+                Adjacent blocks can form a continuous stretch for one course
+                on a study day.
               </p>
               {fillNotice && (
                 <p className="form-success" role="status">

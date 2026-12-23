@@ -58,6 +58,7 @@ export function splitTimetableRow(phase, slotId) {
     (minutes >= 60 ? Math.floor(minutes / 60) * 30 : Math.floor(minutes / 2));
   delete slot.group;
   delete slot.autoFillRange;
+  if (slot.subjectId) slot.generated = false;
   next.slots.push({
     id: uid(),
     day: slot.day,

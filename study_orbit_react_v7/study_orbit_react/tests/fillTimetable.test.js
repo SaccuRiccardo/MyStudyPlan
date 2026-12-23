@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  autoFill,
   freshPhase,
   scheduledHours,
   hoursBySubject,
@@ -16,7 +17,8 @@ import {
 import { subjectRuns } from "../src/lib/fillTimetable.js";
 import { roundHalfHours, shareHalfHours } from "../src/lib/halfHours.js";
 import { starterWindows } from "../src/lib/availability.js";
-import { formatHours } from "../src/lib/time.js";
+import { formatHours, getSchedulePosition } from "../src/lib/time.js";
+import { preserveSession } from "../src/lib/studyBlocks.js";
 
 /** @brief Start small independent scheduling fixtures without reading personal files. */
 function phase(windows, goals = { math: 3, law: 3 }, fixed = []) {
@@ -46,11 +48,9 @@ function phase(windows, goals = { math: 3, law: 3 }, fixed = []) {
 
 /** @brief Assert the actual generated schedule obeys unit, availability, identity and continuity rules. */
 function checkFill(input, output) {
-  const originalLocks = input.slots.filter(
-    (slot) => slot.fixed || slot.protected,
-  );
+  const originalLocks = input.slots.filter(preserveSession);
   assert.deepEqual(
-    output.slots.filter((slot) => slot.fixed || slot.protected),
+    output.slots.filter(preserveSession),
     originalLocks,
   );
   assert.deepEqual(flexibleErrors(output), []);
@@ -58,17 +58,10 @@ function checkFill(input, output) {
     new Set(output.slots.map((slot) => slot.id)).size,
     output.slots.length,
   );
-  for (const slot of output.slots.filter(
-    (slot) => !slot.fixed && !slot.protected,
-  )) {
+  for (const slot of output.slots.filter((slot) => !preserveSession(slot))) {
+    assert.equal(slot.generated, true);
     assert.equal((slot.end - slot.start) % 30, 0);
-    const run = subjectRuns(output.slots, slot.day, slot.subjectId).find(
-      (run) => run.start <= slot.start && run.end >= slot.end,
-    );
-    assert.ok(
-      run.end - run.start >= 90,
-      "Generated study must belong to a 90-minute stretch",
-    );
+    assert.ok(slot.end - slot.start >= 30 && slot.end - slot.start <= 180);
   }
   for (let day = 0; day < 7; day++)
     for (const subject of output.subjects) {
@@ -124,6 +117,7 @@ test("a realistic six-course week fills 49 hours without scattered repeats or ti
     filled = adaptToAvailability(suggested);
   checkFill(suggested, filled);
   assert.equal(scheduledHours(filled), 49);
+  assert.ok(filled.slots.every((slot) => slot.end - slot.start >= 90));
   assert.deepEqual(hoursBySubject(filled), suggested.targetHours);
   assert.ok(
     filled.slots.length <= 28,
@@ -323,14 +317,6 @@ function exhaustiveMinutes(cells, goals) {
   const subjects = Object.keys(goals);
   function visit(index, slots, used) {
     if (index === cells.length) {
-      if (
-        subjects.some((subjectId) =>
-          subjectRuns(slots, 0, subjectId).some(
-            (run) => run.end - run.start < 90,
-          ),
-        )
-      )
-        return;
       maximum = Math.max(maximum, slots.length * 30);
       return;
     }
@@ -401,14 +387,14 @@ test("half-hour and one-hour gaps stay free rather than fragmenting a two-hour g
   );
 });
 
-test("a 90-minute window is a fallback, but goals never authorize a tiny standalone session", () => {
+test("short standalone sessions preserve small goals and use constrained windows", () => {
   const input = phase([{ start: 540, end: 630 }], { math: 2 });
   const output = adaptToAvailability(input);
   checkFill(input, output);
   assert.equal(scheduledHours(output), 1.5);
   for (const hours of [0.5, 1]) {
     const smallGoal = phase([{ start: 540, end: 780 }], { math: hours });
-    assert.equal(adaptToAvailability(smallGoal).slots.length, 0);
+    assert.equal(scheduledHours(adaptToAvailability(smallGoal)), hours);
   }
 });
 
@@ -423,7 +409,7 @@ test("equally full plans favor 2h+ sessions over 90-minute sessions", () => {
   );
 });
 
-test("a short extension is useful only when it joins an existing 90-minute study stretch", () => {
+test("short extensions add only the needed time and keep touching locks intact", () => {
   const lock = {
     id: "lock",
     day: 0,
@@ -443,5 +429,57 @@ test("a short extension is useful only when it joins an existing 90-minute study
   const tinyLock = { ...lock, start: 630 };
   const shortInput = phase([{ start: 600, end: 660 }], { math: 1 }, [tinyLock]);
   const shortOutput = adaptToAvailability(shortInput);
-  assert.deepEqual(shortOutput.slots, [tinyLock]);
+  assert.equal(scheduledHours(shortOutput), 1);
+  assert.equal(shortOutput.slots[0].end - shortOutput.slots[0].start, 30);
+  assert.deepEqual(shortOutput.slots[1], tinyLock);
+});
+
+
+test("the filler partitions long touching windows without losing study minutes to handoffs", () => {
+  const input = phase([{ start: 540, end: 750 }, { start: 750, end: 960 }], { math: 7 });
+  const result = adaptToAvailability(input);
+  checkFill(input, result);
+  assert.equal(scheduledHours(result), 7);
+  assert.equal(result.slots.length, 3);
+  assert.ok(result.slots.every((slot) => slot.end - slot.start >= 120));
+  for (const slot of result.slots) {
+    const position = getSchedulePosition(result, new Date(2026, 2, 23, 0, slot.start));
+    assert.equal(position.mode, "study");
+    assert.equal(position.event.slot.id, slot.id);
+    assert.equal(position.event.end - position.event.actualStart, (slot.end - slot.start) * 60_000);
+  }
+  assert.deepEqual(adaptToAvailability(result).slots, result.slots);
+
+  const locked = { id: "after", day: 0, start: 960, end: 1020, subjectId: "math", fixed: true };
+  const position = getSchedulePosition({ ...result, slots: [...result.slots, locked] },
+    new Date(2026, 2, 23, 16, 0));
+  assert.equal(position.mode, "study");
+  assert.deepEqual(position.event.slot, locked);
+});
+
+test("Fill keeps saved manual sessions, locks and explicit edits with their original durations", () => {
+  const manual = { id: "my-session", day: 0, start: 540, end: 750, subjectId: "math", fixed: false };
+  const locked = { id: "my-lock", day: 0, start: 750, end: 960, subjectId: "math", fixed: true };
+  const edited = { id: "plan-1-540-600-law", day: 1, start: 540, end: 600, subjectId: "law", generated: false };
+  const legacySuggestion = { id: "plan-1-600-810-law", day: 1, start: 600, end: 810, subjectId: "law" };
+  const input = phase([
+    { day: 0, start: 540, end: 960 },
+    { day: 1, start: 540, end: 810 },
+  ], { math: 7, law: 4.5 }, [manual, locked, edited, legacySuggestion]);
+  const result = adaptToAvailability(input);
+  checkFill(input, result);
+  assert.deepEqual(result.slots.filter(preserveSession), [manual, locked, edited]);
+  assert.deepEqual(hoursBySubject(result), input.targetHours);
+  assert.equal(result.slots.some((slot) => slot.id === legacySuggestion.id), false);
+});
+
+test("legacy refilling cannot turn merged capacity back into a block over three hours", () => {
+  const input = phase([], { math: 6.5 }, [{
+    id: "old-auto", day: 0, start: 540, end: 930, subjectId: "math",
+    group: "old-auto", autoFillRange: { start: 540, end: 930 },
+  }]);
+  for (const filled of [autoFill(input), autoFill(autoFill(input))]) {
+    assert.equal(scheduledHours(filled), 6.5);
+    assert.ok(filled.slots.every((slot) => slot.end - slot.start <= 180));
+  }
 });

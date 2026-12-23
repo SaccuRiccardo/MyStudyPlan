@@ -19,8 +19,8 @@ import {
 import {
   fillTimetable,
   subjectRuns,
-  MIN_SESSION_MINUTES,
 } from "./fillTimetable.js";
+import { preserveSession, SHORT_STUDY_BLOCK_MINUTES } from "./studyBlocks.js";
 
 /** @brief Give the phase an independent availability copy; a saved preset is never a live link. */
 export function useAvailability(phase, preset) {
@@ -46,7 +46,7 @@ export function suggestForAvailability(phase, asOf = dateKey(new Date())) {
 }
 
 /** @brief Fill whole/half-hour sessions using several combinations, preserving locks and original goals. */
-export function adaptToAvailability(phase) {
+export function adaptToAvailability(phase, blockOptions) {
   const next = clone(phase);
   // Older exports may contain minute-level recommendations; convert those goals only when refilling.
   next.targetHours = Object.fromEntries(
@@ -55,17 +55,17 @@ export function adaptToAvailability(phase) {
       roundHalfHours(next.targetHours[subject.id] || 0),
     ]),
   );
-  const fixed = next.slots.filter((slot) => slot.fixed || slot.protected);
-  const fixedHours = hoursBySubject({ ...next, slots: fixed });
+  const preserved = next.slots.filter(preserveSession);
+  const existingHours = hoursBySubject({ ...next, slots: preserved });
   const requested = Object.fromEntries(
     next.subjects.map((subject) => [
       subject.id,
       halfHourUnits(
-        (next.targetHours[subject.id] - (fixedHours[subject.id] || 0)) * 60,
+        (next.targetHours[subject.id] - (existingHours[subject.id] || 0)) * 60,
       ),
     ]),
   );
-  next.slots = fillTimetable(next, requested);
+  next.slots = fillTimetable(next, requested, blockOptions);
   return next;
 }
 
@@ -195,9 +195,10 @@ export function planningWarnings(phase) {
           `${subject.name} has separate sessions on ${DAYS[day]}. Your manual sessions can be saved; a continuous stretch is only a recommendation used by autofill.`,
         );
   const fixed = phase.slots.filter((slot) => slot.fixed || slot.protected);
+  const preserved = phase.slots.filter(preserveSession);
   const capacity =
-    fixed.reduce((sum, slot) => sum + (slot.end - slot.start) / 60, 0) +
-    studyWindows(phase.availability?.windows || [], fixed).reduce(
+    preserved.reduce((sum, slot) => sum + (slot.end - slot.start) / 60, 0) +
+    studyWindows(phase.availability?.windows || [], preserved).reduce(
       (sum, window) => sum + halfHourUnits(window.end - window.start) / 2,
       0,
     );
@@ -218,28 +219,13 @@ export function planningWarnings(phase) {
   ).reduce((sum, window) => sum + window.end - window.start, 0);
   if (freeMinutes > 0 && targetSum(phase) > scheduledHours(phase) + 1 / 120)
     warnings.push(
-      "Some preset time is free. Fill prefers 2h+ sessions, requires at least 90 minutes per new study stretch, and keeps a continuous daily stretch per course and your locked choices. It leaves short gaps free rather than fragmenting your study.",
+      "Some preset time is free. Fill keeps existing choices and prefers one continuous stretch per course each day. Add a manual session or adjust availability to cover unmet goals.",
     );
-  if (
-    phase.subjects.some((subject) => {
-      const goal = Number(phase.targetHours[subject.id] || 0);
-      return goal > 0 && goal * 60 < MIN_SESSION_MINUTES;
-    })
-  )
+  if (phase.slots.some((slot) =>
+    slot.subjectId && slot.end - slot.start < SHORT_STUDY_BLOCK_MINUTES,
+  ))
     warnings.push(
-      "A weekly goal below 1.5h cannot create a new study session. Increase it to at least 1.5h, or leave that time free. Existing locks can still be extended.",
-    );
-  if (
-    phase.subjects.some((subject) =>
-      DAYS.some((_, day) =>
-        subjectRuns(phase.slots, day, subject.id).some(
-          (run) => run.end - run.start < MIN_SESSION_MINUTES,
-        ),
-      ),
-    )
-  )
-    warnings.push(
-      "Some existing sessions are shorter than 90 minutes. Fill replaces unlocked sessions with longer study stretches; locked sessions keep your exact choices.",
+      "Some blocks are shorter than 90 minutes. Short blocks can cover smaller goals or make use of limited availability.",
     );
   if (fixed.some((slot) => (slot.end - slot.start) % 30 !== 0))
     warnings.push(
