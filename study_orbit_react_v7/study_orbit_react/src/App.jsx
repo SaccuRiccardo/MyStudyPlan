@@ -461,8 +461,8 @@ export default function App() {
       const copy = clone(phaseOverride || activePhase);
       if (mode === "duplicate") {
         copy.id = uid();
+        if (copy.collection) delete copy.period;
         delete copy.collection;
-        delete copy.period;
         copy.name = `${copy.name} — copy`;
         copy.slots.forEach((slot) => {
           slot.id = uid();
@@ -503,6 +503,10 @@ export default function App() {
       d.phase = phase.id;
     }, ["subjects", "phases", "handoffs", "journal", "blocks"]);
     setWizard(null);
+    if (phase.period && (selectedDate < phase.period.from || selectedDate > phase.period.until)) {
+      setFollowToday(false);
+      setSelectedDate(phase.period.from);
+    }
     setNotice("Phase saved.");
     resetCollection(n => n + 1);
   };

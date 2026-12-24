@@ -205,8 +205,8 @@ export default function PhasePlanner({
     return draft.period && (date < draft.period.from || date > draft.period.until) ? draft.period.from : date;
   });
   const week = useMemo(() => lecture && (step === "classes" || step === -1)
-    ? { ...lectureWeek(draft, weekDates(weekDate), academicCalendar), setWeekDate } : null, [lecture, step, draft, weekDate, academicCalendar]);
-  const [fillFrom, setFillFrom] = useState(() => dateKey(mondayFor(manageLectures && previewDate ? parseDate(previewDate) : new Date())));
+    ? { ...lectureWeek(draft, weekDates(weekDate), academicCalendar), selectedDate: weekDate, setWeekDate } : null, [lecture, step, draft, weekDate, academicCalendar]);
+  const [fillFrom, setFillFrom] = useState(() => dateKey(mondayFor(draft.period || manageLectures ? parseDate(weekDate) : new Date())));
   const effortLabel = (subject) => draft.smartPlanning
     ? `Effort ${effortOf(subject)}/10 · Priority ${priorityOf(subject, asOf).score.toFixed(2)}`
     : priorityLabel(subject.tier);
@@ -422,10 +422,13 @@ export default function PhasePlanner({
     if (step !== 0 && academicIssue) return setError(academicIssue);
     if (step === 1 && priorityErrors(draft).length)
       return setError(priorityErrors(draft)[0]);
+    if (step === "classes" && draft.period && week.outside.every(Boolean))
+      setWeekDate(draft.period.from);
     if (step === -1) {
       const errors = presetErrors(draft.availability);
       if (errors.length) return setError(errors[0]);
-      if (lecture && mode === "create" && visited < steps.indexOf(2)) setFillFrom(week.dates[0]);
+      if (lecture && mode === "create" && visited < steps.indexOf(2) && !week.outside.every(Boolean))
+        setFillFrom(week.dates.find((_, index) => !week.outside[index]));
       setDraft((current) => copyAvailabilityRows(current));
     }
     if (step === 0 && subjectText.trim()) return setError("Add the typed subject or clear its name before continuing.");
@@ -480,6 +483,7 @@ export default function PhasePlanner({
       update(phase => {
         phase.academicType = type;
         if (isLecture(phase)) phase.learningPolicy ??= {};
+        else if (!phase.collection) delete phase.period;
       });
       setVisited(mode === "create" ? 0 : PATHS[type].length - 1);
       if (mode === "create") setFillFrom(dateKey(mondayFor(new Date())));
@@ -833,7 +837,17 @@ export default function PhasePlanner({
           )}
           {step === "classes" && <LecturePlanner
             phase={assigned} update={update} calendar={academicCalendar} blocks={blocks} journal={journal}
-            week={week} options={classOptions} setOptions={setClassOptions} startOpen={startLearning} date={previewDate || asOf} />}
+            week={week} onRangeChange={period => {
+              update(phase => {
+                if (period) phase.period = period;
+                else delete phase.period;
+              });
+              setClassOptions(current => ({ ...current, repeatEnd: undefined }));
+              if (period?.from) {
+                setWeekDate(period.from);
+                setFillFrom(period.from);
+              }
+            }} options={classOptions} setOptions={setClassOptions} startOpen={startLearning} date={previewDate || asOf} />}
           {step === 1 && (
             <>
               <div className="edit-buttons" role="group" aria-label="Planning method">

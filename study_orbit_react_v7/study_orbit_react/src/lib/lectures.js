@@ -92,6 +92,9 @@ export function orderedTasks(tasks) {
 }
 
 export function lectureError(phase) {
+  if (isLecture(phase) && phase.period !== undefined &&
+      !(daysBetween(phase.period?.from, phase.period?.until) >= 0))
+    return "Choose both lecture period dates. The end must be on or after the start.";
   if (phase.limitWeeklyFill !== undefined && typeof phase.limitWeeklyFill !== "boolean")
     return "Choose whether to apply learning task limits to weekly Fill.";
   const issue = policyError(phase.learningPolicy);

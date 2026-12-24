@@ -71,7 +71,7 @@ export default function RecommendationReview({ phases, phase, day, blocks, journ
       <p role="status">{({ dismissed: "Recommendation dismissed.", rejected: "Recommendation rejected.", accepted: "Suggested hours accepted into a draft.", unchanged: "No meaningful allocation change." })[status]}</p>
       <button className="secondary-button" onClick={() => { setRequested(report.id); refresh(n => n + 1); setDecision(null); }}>Recalculate recommendations</button>
     </> : <>
-      {phase.period && <p>Weekly suggestions use this phase alone and today’s date. For deadline coverage across phases, see Weekly time and workload.</p>}
+      {phase.collection && <p>Weekly suggestions use this phase alone and today’s date. For deadline coverage across phases, see Weekly time and workload.</p>}
       <ul>{report.reasons.map((r,i) => <li key={i}>{r.message}</li>)}</ul>
       <table className="comparison">
       <caption>Weekly goals · review before applying</caption>

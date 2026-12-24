@@ -15,7 +15,7 @@ export default function AvailabilityCalendar({ windows = [], onAdd, onEdit, onAd
   const [allHours, setAllHours] = useState(false);
   const [selection, setSelection] = useState(null);
   const gesture = useRef(null);
-  const segments = calendarSegments(windows.filter(validWindow));
+  const segments = calendarSegments(windows.filter(validWindow)).filter(row => !week?.outside[row.day]);
   const meetings = classes ? week.meetings : week?.busy || [];
   const usable = calendarSegments(classes ? [] : week?.usable ?? studyWindows(windows));
   const { start, end } = allHours ? { start: 0, end: 1440 } : visibleRange([...segments, ...usable, ...meetings, ...(week?.busy || [])]);
@@ -40,6 +40,7 @@ export default function AvailabilityCalendar({ windows = [], onAdd, onEdit, onAd
   }
 
   function begin(event, day) {
+    if (week?.outside[day]) return;
     if (event.target.closest("button, .class-window") || event.button !== 0 || !event.isPrimary) return;
     gesture.current = { pointer: event.pointerId, day, anchor: cellAt(event) };
     event.currentTarget.setPointerCapture(event.pointerId);
@@ -57,11 +58,12 @@ export default function AvailabilityCalendar({ windows = [], onAdd, onEdit, onAd
     {week && <div className="class-week-controls">
       <button type="button" className="secondary-button" aria-label="Previous week"
         onClick={() => week.setWeekDate(dateKey(shiftDate(parseDate(week.dates[0]), -7)))}>‹</button>
-      <label>Week of <input type="date" value={week.dates[0]}
+      <label>Week of <input type="date" value={week.selectedDate}
         onChange={event => { if (event.target.value) week.setWeekDate(event.target.value); }} /></label>
       <button type="button" className="secondary-button" aria-label="Next week"
         onClick={() => week.setWeekDate(dateKey(shiftDate(parseDate(week.dates[0]), 7)))}>›</button>
     </div>}
+    {week?.outside.some(Boolean) && <p className="card-desc">Shaded dates fall outside this phase.</p>}
     {week?.holidays.map(({ day, date, title, effect }, index) =>
       <p className="card-desc" key={date + index}>{DAYS[day]} · {title} · No classes · {effect}</p>)}
     <div className="availability-calendar-actions">
@@ -78,7 +80,7 @@ export default function AvailabilityCalendar({ windows = [], onAdd, onEdit, onAd
     <div className="availability-calendar-scroll" tabIndex={0} role="region" aria-label={classes ? "Class grid" : "Recurring availability grid"}>
       <div className="availability-calendar-grid" style={{ "--availability-height": hourCount * 32 + "px" }}>
         <div className="calendar-corner">Time</div>
-        {DAYS.map((day, index) => <button key={day} type="button" className="calendar-day-heading"
+        {DAYS.map((day, index) => <button key={day} type="button" className="calendar-day-heading" disabled={week?.outside[index]}
           aria-label={classes ? `Add ${day} class` : `Add ${day} ${kind} window`}
           onClick={() => onAddDay(index, kind)}>{day.slice(0, 3)} {week?.dates[index].slice(-2)} <Plus size={12} aria-hidden="true" /></button>)}
         <div className="calendar-time-axis" aria-hidden="true" style={{ "--calendar-height": "var(--availability-height)" }}>
@@ -86,7 +88,7 @@ export default function AvailabilityCalendar({ windows = [], onAdd, onEdit, onAd
             <span key={time} style={{ top: percent(time - start) }}>{clock(time)}</span>)}
         </div>
         {DAYS.map((day, index) => <div key={day} className="availability-lane" aria-label={day} role="group"
-          data-day={index} data-kind={kind} onPointerDown={(event) => begin(event, index)}
+          aria-disabled={week?.outside[index]} data-day={index} data-kind={kind} onPointerDown={(event) => begin(event, index)}
           onPointerMove={(event) => {
             if (gesture.current?.pointer === event.pointerId) setSelection(rangeAt(event));
           }}

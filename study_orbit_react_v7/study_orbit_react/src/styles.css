@@ -864,3 +864,8 @@ body:has(.dialog-backdrop) { overflow: hidden; }
 .constraint-help ul { padding-inline-start: 18px; margin-block: 8px; }
 .constraint-help li + li { margin-top: 6px; }
 .constraint-help .edit-buttons { margin-bottom: 0; }
+
+.availability-lane[aria-disabled="true"] {
+  cursor: default;
+  background: repeating-linear-gradient(135deg, var(--card-muted) 0 6px, var(--line) 6px 7px);
+}

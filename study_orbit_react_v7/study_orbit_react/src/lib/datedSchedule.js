@@ -327,7 +327,8 @@ export function datedPlanningInput(phase, calendar, asOf, diagnostics) {
   if (isLecture(phase)) {
     for (const original of phase.slots.filter(slot => slot.subjectId && preserveSession(slot))) {
       const index = slots.findIndex(slot => slot.id === original.id);
-      if (index < 0 && original.end <= DAY && schedule.day(dates[original.day]).holidayClosure) {
+      if (index < 0 && (!schedule.day(dates[original.day]).active ||
+          (original.end <= DAY && schedule.day(dates[original.day]).holidayClosure))) {
         excused.push(original);
         continue;
       }

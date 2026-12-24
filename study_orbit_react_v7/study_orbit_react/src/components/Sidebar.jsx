@@ -95,8 +95,8 @@ export default function Sidebar({
             >
               <span className="phase-mark" />
               <span className="phase-copy">
-                {p.collection && p.period && <>
-                  <small className="collection-name">{p.collection.name}</small>
+                {p.period && <>
+                  {p.collection && <small className="collection-name">{p.collection.name}</small>}
                   <small>{current(p) && "Today · "}{p.period.from} – {p.period.until}</small>
                 </>}
                 <strong>{p.name}</strong>

@@ -1,7 +1,7 @@
 import { EFFECTS, eventsOn, isHoliday } from "./academicCalendar.js";
 import { createDatedSchedule } from "./datedSchedule.js";
 import { studyWindows } from "./availability.js";
-import { lectureOccurrences } from "./lectures.js";
+import { lectureOccurrences, withinPeriod } from "./lectures.js";
 import { dateKey, mondayFor, parseDate, shiftDate } from "./time.js";
 
 export function weekDates(date) {
@@ -22,7 +22,8 @@ export function lectureWeek(phase, dates, calendar) {
     .map(event => ({ day, date, title: event.title, effect: EFFECTS[event.effect] })));
   const windows = phase.availability?.windows || [];
   let usable = studyWindows(windows, busy);
-  if (holidays.length) {
+  const outside = dates.map(date => !withinPeriod(phase, date));
+  if (holidays.length || outside.some(Boolean)) {
     // Resolve the editable template without adding existing timetable slots to availability.
     const schedule = createDatedSchedule({ ...phase, slots: [] }, calendar);
     usable = dates.flatMap((date, day) => {
@@ -31,5 +32,5 @@ export function lectureWeek(phase, dates, calendar) {
     });
   }
   const hours = usable.reduce((total, row) => total + row.end - row.start, 0) / 60;
-  return { dates, meetings, busy, holidays, usable, hours };
+  return { dates, meetings, busy, holidays, usable, hours, outside };
 }

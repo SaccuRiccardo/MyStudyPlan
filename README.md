@@ -219,7 +219,10 @@ partial timetable still shows any goal hours that have not been scheduled.
 
 ## Choose a study period
 
-- **Lecture Period** starts with **Subjects**. In **Classes**, pick a course and
+- **Lecture Period** starts with **Subjects**. In **Classes**, set **Period starts**
+  and **Period ends** to limit the entire phase, including existing series and
+  weekly study sessions. Both dates are included. Leave both blank for an
+  open-ended phase. The week picker changes the preview only. Pick a course and
   drag over a day, or use **+** for exact times. Check the end date for weekly
   classes or turn off repetition for a single meeting. Select a class to edit
   travel, attendance or individual dates. In **Study time**, draw recurring

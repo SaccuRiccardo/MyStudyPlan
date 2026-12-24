@@ -307,3 +307,42 @@ test("lecture Fill uses all 35 open hours and can replace a previous 9h suggesti
   assert.equal(suggestForAvailability({ ...input, manualTargets: { s: true } }, monday).targetHours.s, 9);
   assert.equal(weeklyFillCapacity({ ...input, learningPolicy: { studyMinutes: 60 } }, monday), 3);
 });
+
+test("standalone lecture periods include both endpoints and survive save and import", () => {
+  const period = { from: "2027-02-22", until: "2027-06-07" };
+  const input = phase({ period, lectures: [{ ...meeting, date: "2027-02-15", until: "2027-06-14" }],
+    slots: [{ id: "study", day: 0, start: 780, end: 840, subjectId: "s" }] });
+  const state = normalizeState({ phases: [input] });
+  validateState(state);
+  const restored = normalizeState(migrateExport(JSON.parse(JSON.stringify(state))));
+  validateState(restored);
+  const saved = restored.phases[0];
+  assert.deepEqual(saved.period, period);
+  const schedule = createDatedSchedule(saved);
+  for (const date of ["2027-02-15", "2027-06-14"]) {
+    assert.deepEqual(schedule.slotsOn(parseDate(date)), []);
+    assert.equal(lectureWeek(saved, weekDates(date)).hours, 0);
+  }
+  for (const date of [period.from, period.until]) {
+    assert.equal(schedule.slotsOn(parseDate(date)).length, 2);
+    assert.equal(lectureWeek(saved, weekDates(date)).meetings.length, 1);
+  }
+  saved.period = { from: period.until, until: period.from };
+  assert.throws(() => validateState(restored), /lecture period dates/);
+});
+
+test("partial weeks respect exact dates, including moved meetings and preserved study rows", () => {
+  const input = phase({ period: { from: tuesday, until: "2026-12-29" },
+    lectures: [{ ...meeting, changes: [{ original: "2026-12-28", date: "2026-12-30",
+      start: 600, end: 720, mode: "live", cancelled: false }] }],
+    slots: [{ id: "manual", day: 0, start: 780, end: 840, subjectId: "s" }] });
+  assert.deepEqual(lectureOccurrences(input), []);
+  const first = lectureWeek(input, weekDates(tuesday));
+  assert.deepEqual(first.outside, [true, false, false, false, false, false, false]);
+  assert.equal(first.hours, 6);
+  assert.deepEqual(lectureWeek(input, weekDates("2026-12-29")).outside,
+    [false, false, true, true, true, true, true]);
+  const fill = optimiseTimetable(input, { asOf: monday });
+  assert.notEqual(fill.status, "invalid");
+  assert.deepEqual(fill.slots.filter(s => s.id === "manual"), input.slots);
+});

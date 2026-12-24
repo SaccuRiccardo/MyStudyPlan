@@ -89,7 +89,7 @@ export function StudyTime({ phase, result, from, phases, partial, academicCalend
   })));
   // A collection may credit earlier phases toward the same deadline.
   // Its generator tracks those credits separately from weekly evaluation.
-  const collection = phase.period;
+  const collection = phase.collection && phase.period;
   const coverage = phase.collection && phases && collectionCoverage(phase, phases, academicCalendar);
   return <section className="planning-details">
     <strong>{result.scheduledMinutes} min scheduled (nominal) · {result.productiveMinutes} min estimated productive study</strong>

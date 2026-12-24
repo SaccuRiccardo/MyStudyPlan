@@ -121,7 +121,7 @@ function TaskFields({ task, phase, calendar, subjects, patch, remove, recorded }
   </>;
 }
 
-export default function LecturePlanner({ phase, update, calendar, blocks, journal, date, startOpen, week, options, setOptions }) {
+export default function LecturePlanner({ phase, update, calendar, blocks, journal, date, startOpen, week, onRangeChange, options, setOptions }) {
   const today = dateKey(new Date());
   const [from, setFrom] = useState(startOpen ? today : [today, phase.period?.from || date].sort().at(-1));
   const [until, setUntil] = useState(startOpen ? dateKey(shiftDate(parseDate(from), 6)) :
@@ -141,6 +141,8 @@ export default function LecturePlanner({ phase, update, calendar, blocks, journa
     const date = week.dates[day];
     if (phase.period && (date < phase.period.from || date > phase.period.until))
       return setNotice("Choose a date in this phase: " + phase.period.from + " to " + phase.period.until + ".");
+    if (weekly && phase.period && repeatEnd > phase.period.until)
+      return setNotice("Choose a repeat end within the lecture period.");
     const row = { id: uid(), subjectId, title: subjects[subjectId], activity: "lecture", date, weekly,
       ...(weekly && { until: repeatEnd }), start, end, before: 0, after: 0, mandatory: true, mode: "live" };
     if (!lectureDates(row).length)
@@ -180,11 +182,21 @@ export default function LecturePlanner({ phase, update, calendar, blocks, journa
     });
   }
   return <section className="lecture-planner academic-section">
+    {phase.collection ? <p>Phase dates · {phase.period.from} – {phase.period.until}</p> :
+      <fieldset className="academic-fields class-options">
+        <legend>Lecture period · inclusive dates</legend>
+        <Field type="date" label="Period starts" value={phase.period?.from}
+          change={from => onRangeChange({ ...phase.period, from })} />
+        <Field type="date" label="Period ends" value={phase.period?.until} min={phase.period?.from}
+          change={until => onRangeChange({ ...phase.period, until })} />
+        {phase.period && <button className="subtle-button" type="button" onClick={() => onRangeChange(null)}>Clear dates</button>}
+      </fieldset>}
+    <p>These dates limit all classes and study sessions. Changing the displayed week only changes the preview.</p>
     <div className="academic-fields class-options">
       <Choice label="Course for new classes" options={subjects} value={subjectId} change={course => setOptions({ ...options, course })} />
       <label className="academic-check"><input type="checkbox" checked={weekly}
         onChange={event => setOptions({ ...options, weekly: event.target.checked })} />Repeat weekly</label>
-      {weekly && <Field type="date" label="Repeat new classes through" value={repeatEnd} change={repeatEnd => setOptions({ ...options, repeatEnd })} />}
+      {weekly && <Field type="date" label="Repeat new classes through" min={phase.period?.from} max={phase.period?.until} value={repeatEnd} change={repeatEnd => setOptions({ ...options, repeatEnd })} />}
     </div>
     {notice && <p role="alert" className="academic-warning">{notice}</p>}
     <AvailabilityCalendar classes week={week} onAdd={addClass} onEdit={showClass}

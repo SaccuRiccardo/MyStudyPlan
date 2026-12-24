@@ -132,7 +132,7 @@ export function validateState(candidate) {
       invalid("Invalid phase structure.");
     if (phaseIds.has(phase.id)) invalid("Duplicate phase ID.");
     phaseIds.add(phase.id);
-    if (phase.collection !== undefined || phase.period !== undefined) {
+    if (phase.collection !== undefined || (phase.period !== undefined && phase.academicType !== "lecture")) {
       const { collection, period } = phase;
       if (typeof collection?.id !== "string" || !collection.id.trim() ||
           typeof collection.name !== "string" || !collection.name.trim() ||
