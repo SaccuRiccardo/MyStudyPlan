@@ -181,6 +181,7 @@ export default function AcademicCalendar({ calendar, phases, activeId, selectedD
       </div>
       <div className="academic-section">
         <h3>Italian public holidays</h3>
+        <p className="card-desc">National, regional, university and personal holidays automatically skip classes and travel for those dates. Calendar only keeps normal study hours. Full rest clears study time too.</p>
         <label className="academic-check"><input type="checkbox" checked={draft.italianEnabled}
           onChange={(e) => setDraft({ ...draft, italianEnabled: e.target.checked })} />Show Italian national holidays</label>
         {draft.italianEnabled && ITALIAN_HOLIDAYS.map(([id, title]) => {

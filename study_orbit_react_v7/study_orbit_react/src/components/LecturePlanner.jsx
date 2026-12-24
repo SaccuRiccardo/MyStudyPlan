@@ -83,16 +83,16 @@ function MeetingEditor({ expanded, toggle, row, subjects, patch, remove, recorde
   </details>;
 }
 
-function TaskEditor({ task, phase, subjects, patch, remove, recorded }) {
+function TaskEditor({ task, phase, calendar, subjects, patch, remove, recorded }) {
   const [expanded, setExpanded] = useState(!task.id.startsWith("learn@"));
   return <details open={expanded} onToggle={e => setExpanded(e.currentTarget.open)} className="lecture-row">
     <summary>{task.title} · {subjects[task.subjectId]} · {ACTIVITIES[task.activity]} · {task.minutes} min</summary>
-    {expanded && <TaskFields task={task} phase={phase} subjects={subjects} patch={patch} remove={remove} recorded={recorded} />}
+    {expanded && <TaskFields calendar={calendar} task={task} phase={phase} subjects={subjects} patch={patch} remove={remove} recorded={recorded} />}
   </details>;
 }
 
-function TaskFields({ task, phase, subjects, patch, remove, recorded }) {
-  const meetings = lectureOccurrences(phase).filter(unit => unit.subjectId === task.subjectId);
+function TaskFields({ task, phase, calendar, subjects, patch, remove, recorded }) {
+  const meetings = lectureOccurrences(phase, calendar).filter(unit => unit.subjectId === task.subjectId);
   const choices = Object.fromEntries(meetings.map(unit =>
     [unit.occurrenceId, unit.title + " · " + unit.date + " · " + timeLabel(unit)]));
   if (task.occurrenceId && !choices[task.occurrenceId]) choices[task.occurrenceId] = "Meeting unavailable";
@@ -152,7 +152,7 @@ export default function LecturePlanner({ phase, update, calendar, blocks, journa
   }
   const issue = lectureError(phase);
   const logged = Object.keys(blocks).filter(key => key.startsWith(phase.id + ":"));
-  const tasks = issue ? [] : learningTasks(phase);
+  const tasks = issue ? [] : learningTasks(phase, lectureOccurrences(phase, calendar));
   const schedule = !issue && createDatedSchedule(phase, calendar);
   function edit(group, id, patch) {
     update(draft => {
@@ -196,7 +196,7 @@ export default function LecturePlanner({ phase, update, calendar, blocks, journa
       patch={patch => edit("lectures", row.id, patch)} remove={() => remove("lectures", row.id)} />)}
     <details className="lecture-row" open={startOpen || !!phase.learningTasks?.length || !!tasks.length}>
       <summary>Learning tasks, recordings and workload settings</summary>
-    {(phase.learningTasks || []).map(task => <TaskEditor key={task.id} task={task} subjects={subjects} phase={phase}
+    {(phase.learningTasks || []).map(task => <TaskEditor calendar={calendar} key={task.id} task={task} subjects={subjects} phase={phase}
       recorded={logged.some(key => key.endsWith(":task@" + task.id))}
       patch={patch => edit("learningTasks", task.id, patch)} remove={() => remove("learningTasks", task.id)} />)}
     <button disabled={!subjectId} className="secondary-button" onClick={() => {

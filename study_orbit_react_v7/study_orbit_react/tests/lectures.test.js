@@ -1,3 +1,4 @@
+import { lectureWeek, weekDates } from "../src/lib/lectureWeek.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { freshPhase, normalizeState } from "../src/lib/planner.js";
@@ -228,4 +229,55 @@ test("a lecture begins on time immediately after a manual study block", () => {
   const current = getSchedulePosition(input, new Date(2026, 11, 21, 10, 0), createDatedSchedule(input));
   assert.equal(current.mode, "study");
   assert.equal(current.event.slot.activity, "lecture");
+});
+
+test("full-rest university holiday skips only that occurrence, linked work and travel", () => {
+  const holiday = { ...rest, events: [{ ...rest.events[0], type: "university" }] };
+  const input = phase({
+    slots: [{ id: "study", day: 0, start: 780, end: 840, subjectId: "s" }],
+    learningTasks: [task], placements: [{ id: task.id, date: monday, start: 540 }],
+  });
+  const original = structuredClone(input);
+  const schedule = createDatedSchedule(input, holiday);
+  assert.deepEqual(schedule.slotsOn(start), []);
+  assert.deepEqual(schedule.day(start).usable, []);
+  assert.equal(lectureWeek(input, weekDates(monday), holiday).hours, 6);
+  assert.deepEqual(calendarConflicts([input], holiday, emptyCalendar(), monday, start), []);
+  const filled = optimiseTimetable(input, { asOf: monday, academicCalendar: holiday });
+  assert.notEqual(filled.status, "invalid");
+  assert.deepEqual(filled.slots.filter(slot => slot.day === 0), input.slots);
+  assert.equal(filled.evaluation.days[0].blocks, 0);
+  assert.equal(schedule.slotsOn(parseDate("2026-12-28")).filter(s => s.academic).length, 1);
+  assert.equal(createDatedSchedule(input, emptyCalendar()).day(start).sessions.length, 2);
+  assert.deepEqual(input, original);
+});
+
+test("holiday preferences control the freed class and travel time", () => {
+  const input = phase();
+  for (const [preferences, usable] of [
+    [{ effect: "note" }, [{ start: 540, end: 900 }]],
+    [{ effect: "custom", windows: [{ start: 480, end: 960 }] }, [{ start: 480, end: 960 }]],
+    [{ effect: "reduced", minutes: 120 }, [{ start: 540, end: 660 }]],
+    [{ effect: "unavailable" }, []],
+  ]) {
+    const calendar = { ...rest, events: [{ ...rest.events[0], type: "regional", ...preferences }] };
+    const day = createDatedSchedule(input, calendar).day(start);
+    assert.deepEqual(day.sessions, []);
+    assert.deepEqual(day.usable, usable);
+    const preview = lectureWeek(input, weekDates(monday), calendar);
+    assert.equal(preview.hours, 6 + usable.reduce((n, w) => n + (w.end - w.start) / 60, 0));
+    assert.deepEqual(preview.busy, []);
+  }
+});
+
+test("Italian holidays respect opt-in, per-holiday switches and rescheduled meeting dates", () => {
+  const calendar = { ...emptyCalendar(), italianEnabled: true };
+  const christmas = "2026-12-25";
+  const input = phase({ lectures: [{ ...meeting, weekly: false,
+    changes: [{ original: monday, date: christmas, start: 600, end: 720, mode: "live", cancelled: false }] }] });
+  assert.equal(lectureOccurrences(input, emptyCalendar()).length, 1);
+  assert.deepEqual(lectureOccurrences(input, calendar), []);
+  assert.equal(lectureOccurrences(input, { ...calendar, holidays: { christmas: { enabled: false } } }).length, 1);
+  input.lectures[0].changes[0].date = tuesday;
+  assert.equal(lectureOccurrences(input, calendar)[0].date, tuesday);
 });

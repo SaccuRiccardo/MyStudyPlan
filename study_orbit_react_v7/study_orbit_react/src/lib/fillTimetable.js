@@ -251,10 +251,11 @@ export function optimiseTimetable(phase, options = {}) {
   const dailyLimits = [];
   phase = datedPlanningInput(phase, options.academicCalendar, asOf, dailyLimits);
   const evaluate = createScheduleEvaluator(phase, asOf, { ...options, academicCalendar: undefined, recurring });
+  const excused = phase.datedWorkload?.excused || [];
   const fixed = phase.slots.filter(preserveSession);
   const base = evaluate(fixed);
   if (!base.valid)
-    return { slots: phase.slots, evaluation: base, diagnostics: explainViolations(phase, fixed, base.violations), evaluations: 0, status: "invalid", exhausted: false };
+    return { slots: [...phase.slots, ...excused], evaluation: base, diagnostics: explainViolations(phase, fixed, base.violations), evaluations: 0, status: "invalid", exhausted: false };
   const cells = freeCells(phase, asOf, fixed, recurring);
   // Count evaluations, never elapsed time. Validation compares every pair
   // of blocks, so reduce the allowance for unusually large inputs.
@@ -310,7 +311,7 @@ export function optimiseTimetable(phase, options = {}) {
   const reason = complete ? undefined : infeasibilityReason(phase, asOf, base, cells);
   const status = complete ? "complete" : reason ? "infeasible"
     : exhausted ? "budget-exhausted" : "not-found";
-  const slots = [...fixed, ...identify(best.slots, phase.slots)].sort(chronological);
+  const slots = [...fixed, ...excused, ...identify(best.slots, [...phase.slots, ...excused])].sort(chronological);
   return { slots, evaluation, evaluations, status, reason, exhausted, dailyLimits };
 }
 

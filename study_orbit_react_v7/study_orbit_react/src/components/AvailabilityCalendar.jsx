@@ -17,8 +17,8 @@ export default function AvailabilityCalendar({ windows = [], onAdd, onEdit, onAd
   const gesture = useRef(null);
   const segments = calendarSegments(windows.filter(validWindow));
   const meetings = classes ? week.meetings : week?.busy || [];
-  const usable = calendarSegments(studyWindows(windows, week?.busy));
-  const { start, end } = allHours ? { start: 0, end: 1440 } : visibleRange([...segments, ...meetings, ...(week?.busy || [])]);
+  const usable = calendarSegments(classes ? [] : week?.usable ?? studyWindows(windows));
+  const { start, end } = allHours ? { start: 0, end: 1440 } : visibleRange([...segments, ...usable, ...meetings, ...(week?.busy || [])]);
   const hourCount = (end - start) / 60;
   const percent = (minutes) => minutes * 100 / (end - start) + "%";
   const position = (row) => ({ top: percent(row.start - start), height: percent(row.end - row.start) });
@@ -62,6 +62,8 @@ export default function AvailabilityCalendar({ windows = [], onAdd, onEdit, onAd
       <button type="button" className="secondary-button" aria-label="Next week"
         onClick={() => week.setWeekDate(dateKey(shiftDate(parseDate(week.dates[0]), 7)))}>›</button>
     </div>}
+    {week?.holidays.map(({ day, date, title, effect }, index) =>
+      <p className="card-desc" key={date + index}>{DAYS[day]} · {title} · No classes · {effect}</p>)}
     <div className="availability-calendar-actions">
       {!classes && <div role="group" aria-label="Window type">
         <button type="button" className="secondary-button" aria-pressed={kind === "study"}

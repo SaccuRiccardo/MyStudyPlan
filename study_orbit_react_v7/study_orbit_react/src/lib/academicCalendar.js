@@ -138,3 +138,6 @@ export function eventsOn(calendar, date) {
   }
   return events;
 }
+
+// A holiday cancels classes. Its availability effect separately controls study.
+export const isHoliday = event => ["national", "regional", "university", "personal"].includes(event.type);

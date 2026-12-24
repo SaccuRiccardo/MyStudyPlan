@@ -60,6 +60,8 @@ export function scheduleConstraints(phase, asOf, from, recurring) {
         report("invalidDuration");
         continue;
       }
+      // Refilled templates retain these rows for ordinary weeks without credit on the holiday.
+      if (phase.datedWorkload?.excused?.some(row => matches(row, s))) continue;
       if (!cutoffs.has(s.subjectId)) report("unknownSubject");
       if (s.id != null && ids.has(s.id)) report("duplicateId");
       ids.add(s.id);

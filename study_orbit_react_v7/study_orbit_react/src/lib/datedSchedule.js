@@ -3,7 +3,7 @@ import { preserveSession } from "./studyBlocks.js";
 import { academicSessions, activityEffort, isClass, isLecture, withinPeriod } from "./lectures.js";
 import { progressForWeek } from "./progress.js";
 import { studyWindows } from "./availability.js";
-import { eventsOn } from "./academicCalendar.js";
+import { eventsOn, isHoliday } from "./academicCalendar.js";
 import { datedMinutes, datedTime, blockKey, dateKey, mondayFor, mondayIndex, parseDate, shiftDate } from "./time.js";
 
 const DAY = 1440;
@@ -70,7 +70,7 @@ function takeMinutes(windows, date, budget) {
 /** Resolve one phase against approved civil dates. Cache only for the lifetime of those inputs. */
 export function createDatedSchedule(phase, calendar) {
   const days = new Map(), occurrences = new Map();
-  const academics = academicSessions(phase);
+  const academics = academicSessions(phase, calendar);
   const taskDates = new Map();
   for (const [date, sessions] of academics)
     for (const slot of sessions) if (slot.taskId) taskDates.set(slot.taskId, date);
@@ -149,6 +149,7 @@ export function createDatedSchedule(phase, calendar) {
     }
     const result = {
       active, events, normal, usable, optional, closed, sessions,
+      holidayClosure: isLecture(phase) && closed && events.some(isHoliday),
       studyBaseline: sessions.length ? subtract(normal, occupied) : normal, custom: customWindows.length > 0,
       affected: sessions.length > 0 || effects.length > 0 || customWindows.length > 0,
     };
@@ -179,6 +180,7 @@ export function createDatedSchedule(phase, calendar) {
       const fits = permitted;
       if (datedMinutes(base, slot) > 0 &&
           fits.some((window) => window.start <= slot.start && window.end >= slot.end)) return [slot];
+      if (today.holidayClosure && slot.end <= DAY) return [];
       if (locked(slot)) return [{ ...slot, calendarConflict: true }];
       const pieces = intersect([slot], fits)
         .sort((a, b) => datedMinutes(base, b) - datedMinutes(base, a) || a.start - b.start);
@@ -318,11 +320,16 @@ export function datedPlanningInput(phase, calendar, asOf, diagnostics) {
   if (!workload.affected && !limits) return phase;
   const dates = Array.from({ length: 7 }, (_, index) => shiftDate(monday, index));
   const slots = dates.flatMap(schedule.slotsOn).filter(slot => !slot.academic);
+  const excused = [];
   // Preserve the template's manual rows during a refill. A dated projection
   // may shorten them for display, but cannot authorise changing their template.
   if (isLecture(phase)) {
     for (const original of phase.slots.filter(slot => slot.subjectId && preserveSession(slot))) {
       const index = slots.findIndex(slot => slot.id === original.id);
+      if (index < 0 && original.end <= DAY && schedule.day(dates[original.day]).holidayClosure) {
+        excused.push(original);
+        continue;
+      }
       if (index < 0) slots.push({ ...original, calendarConflict: true });
       else if (slots[index].start !== original.start || slots[index].end !== original.end)
         slots[index] = { ...original, calendarConflict: true };
@@ -362,5 +369,5 @@ export function datedPlanningInput(phase, calendar, asOf, diagnostics) {
   });
   return { ...phase, slots, subjects, availability: { ...phase.availability, windows },
     targetHours: workload.adjustedGoals, totalTarget: workload.adjustedGoal,
-    datedWorkload: { ...workload, projects } };
+    datedWorkload: { ...workload, projects, excused } };
 }

@@ -66,7 +66,7 @@ export default function AvailabilityEditor({ windows, onChange, visual = false, 
     <div className="availability-editor">
       <div className="capacity-banner">
         <strong>
-          {formatHours(availableHours(windows, week?.busy))}h {week ? "available this week" : "available / week"}
+          {formatHours(week?.hours ?? availableHours(windows))}h {week ? "available this week" : "available / week"}
         </strong>
         <span>
           {week ? "Study windows repeat weekly. Class and travel time is deducted for the week shown." :

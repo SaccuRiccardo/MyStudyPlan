@@ -1,5 +1,5 @@
 import { policyError } from "./learningPolicy.js";
-import { validDateKey } from "./academicCalendar.js";
+import { eventsOn, isHoliday, validDateKey } from "./academicCalendar.js";
 import { daysBetween, effortOf } from "./priorityEngine.js";
 import { dateKey, datedTime, mondayIndex, parseDate, shiftDate } from "./time.js";
 
@@ -35,12 +35,12 @@ export function lectureDates(row) {
 }
 
 // Identity follows the original meeting through moves, cancellations and changes of attendance.
-export function lectureOccurrences(phase) {
+export function lectureOccurrences(phase, calendar) {
   if (!isLecture(phase)) return [];
   return (phase.lectures || []).flatMap(row => lectureDates(row).flatMap(original => {
     const change = row.changes?.find(item => item.original === original);
     const date = change?.date ?? original;
-    if (change?.cancelled || !withinPeriod(phase, date)) return [];
+    if (change?.cancelled || !withinPeriod(phase, date) || eventsOn(calendar, date).some(isHoliday)) return [];
     const mode = change?.mode ?? row.mode;
     const occurrenceId = row.id + "@" + original;
     return [{ ...row, date, original, occurrenceId, mode, start: change?.start ?? row.start,
@@ -155,10 +155,10 @@ export function taskTimeAllowed(task, date, start, end) {
   return true;
 }
 
-export function academicSessions(phase) {
+export function academicSessions(phase, calendar) {
   const byDate = new Map();
   if (!isLecture(phase)) return byDate;
-  const occurrences = lectureOccurrences(phase);
+  const occurrences = lectureOccurrences(phase, calendar);
   function add(row, id) {
     const slot = { id, day: mondayIndex(parseDate(row.date)), subjectId: row.subjectId, title: row.title,
       start: row.start, end: row.end, activity: row.activity, mandatory: row.mandatory,

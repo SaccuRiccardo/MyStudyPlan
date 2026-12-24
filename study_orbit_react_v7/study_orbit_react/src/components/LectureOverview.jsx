@@ -18,7 +18,7 @@ export function AcademicTotals({ workload }) {
 }
 
 export default function LectureOverview({ phase, today, schedule, blocks, workload, onSelectDate, onEdit, calendar, journal, now, onReview }) {
-  const meetings = useMemo(() => lectureOccurrences(phase), [phase]);
+  const meetings = useMemo(() => lectureOccurrences(phase, calendar), [phase, calendar]);
   const tasks = useMemo(() => learningTasks(phase, meetings), [phase, meetings]);
   const next = meetings.filter(row => row.mode === "live" && row.date >= today);
   return <section className="panel section-panel lecture-overview">

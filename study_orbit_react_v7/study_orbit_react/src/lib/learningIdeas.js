@@ -68,7 +68,7 @@ export const PRIORITIES = [
 export function learningCandidates(phase, context) {
   const { from, until, asOf, minute, blocks, journal, policy, includeIdeas, days, issues } = context;
   const history = learningHistory(journal, asOf, phase.id);
-  const meetings = lectureOccurrences(phase);
+  const meetings = lectureOccurrences(phase, context.calendar);
   const tasks = learningTasks(phase, meetings);
   const existing = new Set([...(phase.learningTasks || []), ...tasks].map(t => t.id));
   const accepted = new Map((phase.placements || []).map(p => [p.id, p]));

@@ -2,7 +2,7 @@ import { dailyRestrictions, remainingWork } from "../lib/timetableDiagnostics.js
 import { lectureWeek, weekDates } from "../lib/lectureWeek.js";
 import LecturePlanner from "./LecturePlanner.jsx";
 import { AcademicTotals } from "./LectureOverview.jsx";
-import { PHASE_TYPES, STUDY_TYPES, isLecture, lectureError, learningTasks } from "../lib/lectures.js";
+import { PHASE_TYPES, STUDY_TYPES, isLecture, lectureError, lectureOccurrences, learningTasks } from "../lib/lectures.js";
 import { changedStudy } from "../lib/learningPlan.js";
 import { WorkloadSummary } from "./AcademicCalendar.jsx";
 import { calendarConflicts, previewCalendarWeek } from "../lib/calendarReview.js";
@@ -204,7 +204,7 @@ export default function PhasePlanner({
     return draft.period && (date < draft.period.from || date > draft.period.until) ? draft.period.from : date;
   });
   const week = useMemo(() => lecture && (step === "classes" || step === -1)
-    ? { ...lectureWeek(draft, weekDates(weekDate)), setWeekDate } : null, [lecture, step, draft, weekDate]);
+    ? { ...lectureWeek(draft, weekDates(weekDate), academicCalendar), setWeekDate } : null, [lecture, step, draft, weekDate, academicCalendar]);
   const [fillFrom, setFillFrom] = useState(() => dateKey(mondayFor(manageLectures && previewDate ? parseDate(previewDate) : new Date())));
   const effortLabel = (subject) => draft.smartPlanning
     ? `Effort ${effortOf(subject)}/10 · Priority ${priorityOf(subject, asOf).score.toFixed(2)}`
@@ -470,9 +470,9 @@ export default function PhasePlanner({
   const actual = hoursBySubject(assigned);
   const issues = flexibleErrors({ ...assigned, name: draft.name || "Draft" });
   const warnings = planningWarnings(assigned);
-  const capacity = useMemo(() => availableHours(draft.availability.windows,
-    lecture && (step === 2 || step === 3) ? lectureWeek(draft, weekDates(fillFrom || asOf)).busy : []),
-    [lecture, step, draft, fillFrom, asOf]);
+  const capacity = useMemo(() => lecture && (step === 2 || step === 3)
+    ? lectureWeek(draft, weekDates(fillFrom || asOf), academicCalendar).hours
+    : availableHours(draft.availability.windows), [lecture, step, draft, fillFrom, asOf, academicCalendar]);
   function choosePeriod(type) {
     if (draft.academicType !== type) {
       update(phase => {
@@ -1254,7 +1254,7 @@ export default function PhasePlanner({
               {academicIssue && <p role="alert">{academicIssue}</p>}
               {isLecture(draft) && calendarPreview && <>
                 <AcademicTotals workload={calendarPreview} />
-                <p>{learningTasks(assigned).filter(task => !assigned.placements?.some(row => row.id === task.id)).length} unscheduled tasks or recordings. Review times in Classes.</p>
+                <p>{learningTasks(assigned, lectureOccurrences(assigned, academicCalendar)).filter(task => !assigned.placements?.some(row => row.id === task.id)).length} unscheduled tasks or recordings. Review times in Classes.</p>
               </>}
               <p className="draft-note">Review this draft before saving. Save phase makes it active.</p>
               <TemplateDetails phases={phases} phase={assigned} from={fillFrom} academicCalendar={academicCalendar} />
