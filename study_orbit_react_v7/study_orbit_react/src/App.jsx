@@ -27,6 +27,7 @@ import {
   preserveJournalHistory,
   saveJournalEntry,
 } from "./lib/studyJournal.js";
+import RecommendationReview from "./components/RecommendationReview.jsx";
 import PhasePlanner from "./components/PhasePlanner.jsx";
 import BackupManager from "./components/BackupManager.jsx";
 import { api } from "./lib/api.js";
@@ -728,6 +729,10 @@ export default function App() {
                   </div>
                 ) : (
                   <>
+                    {activePhase.availability && <RecommendationReview key={activePhase.id} phase={activePhase} day={todayKey}
+                      blocks={data.blocks} journal={data.journal} onDraft={phase => setWizard({
+                        mode: "recommendation", phase, key: uid(), original: JSON.stringify(activePhase), day: todayKey
+                      })} />}
                     <div className="top-grid">
                       <DashboardWidget
                         phase={activePhase}
@@ -796,7 +801,13 @@ export default function App() {
           presets={data.presets}
           initialPreset={wizard.preset}
           onSavePreset={savePreset}
-          onSave={savePhase}
+          onSave={phase => {
+            if (wizard.mode === "recommendation" && (wizard.day !== dateKey(new Date()) ||
+                wizard.original !== JSON.stringify(dataRef.current.phases.find(p => p.id === phase.id)))) {
+              setWizard(null); setNotice("The plan changed. Review the current recommendation."); return;
+            }
+            savePhase(phase);
+          }}
           onClose={() => setWizard(null)}
         />
       )}

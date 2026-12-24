@@ -141,7 +141,7 @@ export default function PhasePlanner({
     }
     return copyAvailabilityRows({ ...phase, planningMode: "flexible" });
   });
-  const [step, setStep] = useState(mode === "duplicate" ? 4 : -1);
+  const [step, setStep] = useState(["duplicate", "recommendation"].includes(mode) ? 4 : -1);
   const [visited, setVisited] = useState(mode === "create" ? -1 : 4);
   const [subjectText, setSubjectText] = useState("");
   const [presetNotice, setPresetNotice] = useState("");
@@ -392,7 +392,7 @@ export default function PhasePlanner({
           <div>
             <span className="dialog-caption">STUDY ORBIT · PHASE BUILDER</span>
             <h2 id="plannerHeading">
-              {mode === "edit"
+              {mode === "recommendation" ? "Review suggested hours" : mode === "edit"
                 ? "Edit study phase"
                 : mode === "duplicate"
                   ? "Duplicate study phase"

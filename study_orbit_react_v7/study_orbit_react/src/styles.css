@@ -521,3 +521,8 @@ button:disabled { transform: none; }
   .slides-workspace.is-compact .slides-timer-copy > span { font-size: 0; gap: 0; }
   .slides-workspace.is-compact .slides-timer-actions { gap: 4px; }
 }
+
+.recommendation-review { padding: 1.25rem; margin-bottom: 1rem; overflow-x: auto; }
+.recommendation-review table { border-collapse: collapse; width: 100%; }
+.recommendation-review th, .recommendation-review td { text-align: left; padding: .5rem; }
+.recommendation-review .review-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: 1rem; }
