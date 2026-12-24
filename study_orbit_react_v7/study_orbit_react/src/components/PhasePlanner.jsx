@@ -8,6 +8,7 @@ import { roundHalfHours, isHalfHourGoal } from "../lib/halfHours.js";
 import { boundsErrors, weeklyLimitErrors } from "../lib/allocationEngine.js";
 import { preserveSession } from "../lib/studyBlocks.js";
 import AvailabilityEditor from "./AvailabilityEditor.jsx";
+import { Preferences, TemplateDetails } from "./PlanningDetails.jsx";
 import PriorityEditor from "./PriorityEditor.jsx";
 import { effortOf, priorityErrors, priorityOf } from "../lib/priorityEngine.js";
 import {
@@ -37,7 +38,7 @@ import {
   CheckCircle2,
   AlertTriangle,
 } from "lucide-react";
-import { DAYS, dateKey, duration, formatHours, formatSlotTime, HANDOFF_MINUTES, mondayFor, parseDate } from "../lib/time.js";
+import { DAYS, dateKey, duration, formatHours, formatSlotTime, mondayFor, parseDate } from "../lib/time.js";
 import {
   clone,
   freshPhase,
@@ -86,9 +87,9 @@ function description(step) {
     return "Start with a saved preset or build a week from scratch. Block lectures, commuting and other unavailable time. You can change these constraints later.";
   return [
     "Add any course, project or regular study activity. Choose from your library or add a new subject. Renaming a subject updates its name everywhere.",
-    "Choose how much attention each subject needs. Higher priorities receive more suggested weekly time; you can always adjust the hours.",
-    "Enter your own weekly goals, or request suggested hours. Continuing does not generate or replace sessions.",
-    "Adjust the start and end times freely. +1 day supports studying after midnight.",
+    "Set cognitive effort, exam dates and deadlines. Higher priorities receive more suggested time.",
+    "Suggest weekly hours, adjust any goals, then choose Fill timetable to optimise your draft. Continue skips automatic filling.",
+    "Review or edit sessions, then continue to check time and deadlines. +1 day supports studying after midnight.",
     "Review your available time, subject goals and proposed sessions. A partial plan is fine; conflicts still need correcting.",
   ][step];
 }
@@ -290,6 +291,8 @@ export default function PhasePlanner({
   useDialog(dialogRef, close);
   /** @brief Search for a fill after painting feedback; locks are validated and preserved verbatim. */
   const fill = async () => {
+    if (!targetSum(draft) && !draft.slots.some(preserveSession) && !draft.subjects.some(s => s.minHours || s.deadlines?.some(d => d.requiredHours)))
+      return setError("Suggest hours or enter a weekly goal in Study needs before filling.");
     const preserved = draft.slots.filter(preserveSession);
     const errors = flexibleErrors({
       ...draft,
@@ -347,6 +350,7 @@ export default function PhasePlanner({
       if (errors.length) return setError(errors[0]);
       setDraft((current) => copyAvailabilityRows(current));
     }
+    if (step === 0 && subjectText.trim()) return setError("Add the typed subject or clear its name before continuing.");
     if (step === 0 && !draft.subjects.length)
       return setError("Add at least one subject.");
     if (step === 2 || step === 4) {
@@ -430,7 +434,7 @@ export default function PhasePlanner({
             </button>
           ))}
         </div>
-        <div className="planner-content" inert={filling}>
+        <div key={step} className="planner-content" inert={filling}>
           <div className="step-heading">
             <h3>{title(step)}</h3>
             <p>{description(step)}</p>
@@ -765,6 +769,7 @@ export default function PhasePlanner({
                       return setError(suggested.allocationErrors.join(" "));
                     setFillNotice("");
                     setDraft(suggested);
+                    setFillNotice("Weekly goals updated. Review the hours below, then fill your timetable.");
                     setError("");
                   }}
                 >
@@ -781,6 +786,7 @@ export default function PhasePlanner({
                 </button>
                 <button onClick={() => setStep(-1)}>Change availability</button>
               </div>
+              {fillNotice && <p role="status">{fillNotice}</p>}
               <div className="editor-list">
                 {draft.subjects.map((s) => (
                   <div className="subject-editor hours-editor weekly-goal-row" key={s.id}>
@@ -846,36 +852,15 @@ export default function PhasePlanner({
                   </div>
                 ))}
               </div>
-              <details className="fill-options">
-                <summary>Fill preferences</summary>
-                <div className="hours-metrics">
-                  <label>
-                    Fill from
-                    <input type="date" value={fillFrom} onChange={(e) => {
-                      setFillFrom(e.target.value);
-                      setFillNotice("");
-                    }} />
-                  </label>
-                  {[
-                    ["preferredDailySubjects", "Preferred subjects per day", 2, 1],
-                    ["planningMinutes", "Planning minutes per block", HANDOFF_MINUTES, 0],
-                    ["breakMinutes", "Break minutes per block", 0, 0],
-                  ].map(([key, label, fallback, min]) => (
-                    <label key={key}>
-                      {label}
-                      <input type="number" min={min} step="1" value={draft[key] ?? fallback}
-                        onChange={(e) => update((phase) => {
-                          const n = Number(e.target.value);
-                          if (e.target.value === "") delete phase[key];
-                          else if (Number.isSafeInteger(n) && n >= min) phase[key] = n;
-                        })} />
-                    </label>
-                  ))}
-                </div>
-                <p>Choose Monday for a full weekly template or a later day for the rest of that week.
-                  The date applies to this draft only. Fill can exceed the preferred subject count.
-                  Planning and breaks reduce estimated focus time within each block. Weekly goals use scheduled time.</p>
-              </details>
+              <Preferences value={draft} update={update}>
+                <p>Choose Monday for a full weekly template or a later date for the remaining days. This date applies only to this draft.</p>
+                <label>Fill from
+                  <input type="date" value={fillFrom} onChange={(e) => {
+                    setFillFrom(e.target.value);
+                    setFillNotice("");
+                  }} />
+                </label>
+              </Preferences>
               <p className="hint-block">
                 Goals and limits are in hours per week, in half-hour steps. Editing a goal keeps it in future suggestions.
               </p>
@@ -1107,9 +1092,10 @@ export default function PhasePlanner({
                   <strong>{draft.subjects.length}</strong>
                 </div>
               </div>
+              <TemplateDetails phase={assigned} from={fillFrom} />
               <div className="review-columns">
                 <div>
-                  <h4>Hours per subject</h4>
+                  <h4>Allocated / requested hours</h4>
                   {draft.subjects.map((s) => (
                     <div key={s.id} className="review-subject">
                       <span>

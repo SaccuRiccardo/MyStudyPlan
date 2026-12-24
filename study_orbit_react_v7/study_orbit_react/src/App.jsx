@@ -1,3 +1,4 @@
+import { TemplateDetails } from "./components/PlanningDetails.jsx";
 import Collections from "./components/Collections.jsx";
 import { phaseForWeek } from "./lib/time.js";
 import { approveCollection } from "./lib/collections.js";
@@ -56,6 +57,8 @@ export default function App() {
   const saveQueue = useRef(Promise.resolve());
   const [selectedDate, setSelectedDate] = useState(() => dateKey(new Date()));
   const [followToday, setFollowToday] = useState(true);
+  const collectionDirty = useRef(false);
+  const [collectionRevision, resetCollection] = useState(0);
   const [wizard, setWizard] = useState(null);
   const [view, setView] = useState("focus");
   const [backupsOpen, setBackupsOpen] = useState(false);
@@ -140,13 +143,13 @@ export default function App() {
 
   useEffect(() => {
     const warnBeforeClose = (event) => {
-      if (saving === "saved") return;
+      if (saving === "saved" && !wizard && !collectionDirty.current) return;
       event.preventDefault();
       event.returnValue = "";
     };
     window.addEventListener("beforeunload", warnBeforeClose);
     return () => window.removeEventListener("beforeunload", warnBeforeClose);
-  }, [saving]);
+  }, [saving, wizard]);
   useEffect(() => {
     if (!notice) return;
     const timer = setTimeout(() => setNotice(""), 5500);
@@ -368,6 +371,7 @@ export default function App() {
     const restored = normalizeState(await api.restoreBackup(name));
     dataRef.current = restored;
     setData(restored);
+    resetCollection(n => n + 1);
     setEditor(null);
     setDiarySelection(null);
     setDiarySubjectId(null);
@@ -386,14 +390,18 @@ export default function App() {
     dataRef.current = next;
     setData(next);
     setEditor(null);
+    resetCollection(n => n + 1);
     setWizard(null);
     setDiarySelection(null);
     setDiarySubjectId(null);
     setView("focus");
     setNotice("Imported Study Orbit JSON file into Current_State/.");
   };
+  const discardCollection = useCallback(() => !collectionDirty.current ||
+    window.confirm("Discard your unsaved collection draft?"), []);
   /** @brief Activate a phase while resetting transient editors and day selection. */
   const switchPhase = (id) => {
+    if (id !== data.phase && !discardCollection()) return;
     if (!canLeaveDiary()) return;
     setView("focus");
     change((d) => {
@@ -430,6 +438,7 @@ export default function App() {
   };
   /** @brief Commit a draft and synchronize shared subject names without changing other phase settings. */
   const savePhase = (phase) => {
+    if (!discardCollection()) return;
     setView("focus");
     change((d) => {
       preserveJournalHistory(d);
@@ -458,11 +467,12 @@ export default function App() {
     }, ["subjects", "phases", "handoffs", "journal", "blocks"]);
     setWizard(null);
     setNotice("Phase saved.");
+    resetCollection(n => n + 1);
   };
   /** @brief Remove only the selected phase after explicit user confirmation. */
   const deletePhase = () => {
     if (
-      !activePhase ||
+      !activePhase || !discardCollection() ||
       !window.confirm(
         `Delete “${activePhase.name}”? The schedule will be removed. You can restore a previous snapshot.`,
       )
@@ -558,12 +568,18 @@ export default function App() {
   }, []);
   /** @brief Update a library subject immediately, leaving unrelated completion history untouched. */
   const saveLibrarySubject = useCallback(
-    (subject) => change((state) => saveSubject(state, subject)),
-    [change],
+    (subject) => {
+      if (!discardCollection()) return false;
+      change((state) => saveSubject(state, subject));
+      resetCollection(n => n + 1);
+    },
+    [change, discardCollection],
   );
   /** @brief Remove a subject in local memory immediately; disk persistence stays in the background. */
   const removeLibrarySubject = useCallback(
     (id) => {
+      if (!discardCollection()) return;
+      resetCollection(n => n + 1);
       change((state) => {
         preserveJournalHistory(state);
         deleteSubject(state, id);
@@ -571,7 +587,7 @@ export default function App() {
       setEditor(null);
       setNotice("Subject removed from the library and its phases.");
     },
-    [change],
+    [change, discardCollection],
   );
 
   useEffect(() => {
@@ -707,12 +723,14 @@ export default function App() {
                 <button className="primary-button" onClick={() => setView("subjects")}>Open subjects</button>
               </section>
             ))}
-            {view === "focus" && (
-              <>
-                <Collections key={activePhase?.id} data={data} active={activePhase} onApprove={(name, phases) => {
+            <div hidden={view !== "focus"}>
+                <Collections dirty={collectionDirty} key={JSON.stringify([activePhase?.id, collectionRevision])} data={data} active={activePhase} onApprove={(name, phases) => {
                   change(d => approveCollection(d, name, phases, uid()), ["phases"]);
                   setNotice("Collection saved. Select a phase to use it.");
                 }} />
+            </div>
+            {view === "focus" && (
+              <>
                 {!activePhase ? (
                   <div className="empty-dashboard panel">
                     <div className="welcome-icon">
@@ -761,6 +779,10 @@ export default function App() {
                         onEdit={openEditor}
                       />
                     </div>
+                    {activePhase.availability && <details className="planning-details">
+                      <summary>Weekly time and workload · week of {allocationWeek}</summary>
+                      <TemplateDetails phase={phaseForWeek(activePhase, parseDate(allocationWeek))} from={allocationWeek} />
+                    </details>}
                     <WeekCalendar phase={activePhase} selectedDate={selectedDate} onSelectDate={selectDate} onOpenSession={openDiary} />
                     <div className="content-grid">
                       <WeeklySchedule

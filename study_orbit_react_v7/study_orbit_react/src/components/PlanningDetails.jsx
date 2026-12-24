@@ -1,0 +1,112 @@
+import { useState } from "react";
+import { createScheduleEvaluator, DEFAULT_PREFERENCE_WEIGHTS } from "../lib/scheduleEvaluator.js";
+import { DAYS, HANDOFF_MINUTES, formatHours } from "../lib/time.js";
+import "./planningDetails.css";
+
+const labels = {
+  frequency: "Spread study across days",
+  spacing: "Space repeat sessions evenly",
+  urgency: "Schedule urgent work earlier",
+  preference: "Favour preferred days",
+  stability: "Keep existing sessions",
+  duration: "Avoid long, demanding blocks",
+  consecutive: "Separate demanding sessions",
+  imbalance: "Balance cognitive workload",
+  switching: "Reduce subject switches",
+  overhead: "Limit planning and break time",
+  short: "Avoid short blocks",
+  diversity: "Limit extra subjects per day",
+};
+
+const defaults = {
+  preferredDailySubjects: 2,
+  planningMinutes: HANDOFF_MINUTES,
+  breakMinutes: 0,
+};
+
+function Preference({ label, value, set, min = 0, step = "any" }) {
+  const [editing, edit] = useState(null);
+  const [invalid, setInvalid] = useState(false);
+  return <label>{label}
+    <input type="number" min={min} step={step} value={editing ?? value}
+      onChange={({target}) => {
+        edit(target.value);
+        const valid = target.validity.valid && Number.isFinite(target.valueAsNumber) &&
+          (step === "any" || Number.isSafeInteger(target.valueAsNumber));
+        setInvalid(!valid);
+        if (valid) set(target.valueAsNumber);
+      }}
+      aria-invalid={invalid}
+      onBlur={() => { edit(null); setInvalid(false); }} />
+    {invalid && <small role="alert">Use {step === "any" ? "a number" : "a whole number"} of at least {min}. Keeping {value}.</small>}
+  </label>;
+}
+
+export function Preferences({ value, update, children }) {
+  return <details className="planning-details">
+    <summary>Advanced optimisation settings</summary>
+    {children}
+    <p>Planning and breaks use time inside each block. The daily subject count is a preference.</p>
+    <div className="preference-grid">
+      {Object.entries(defaults).map(([key, fallback], i) =>
+        <Preference key={key} label={["Preferred subjects per day", "Planning minutes per block", "Break minutes per block"][i]}
+          min={i ? 0 : 1} step={1} value={value[key] ?? fallback}
+          set={n => update(p => { p[key] = n; })} />)}
+    </div>
+    <h4>Optimisation weights</h4>
+    <p>Higher weights give a preference more influence when coverage is equal. Zero turns it off. Fill again to apply changes.</p>
+    <div className="preference-grid">
+      {Object.entries(DEFAULT_PREFERENCE_WEIGHTS).map(([key, fallback]) =>
+        <Preference key={key} label={labels[key]} value={value.preferenceWeights?.[key] ?? fallback}
+          set={n => update(p => { p.preferenceWeights = { ...p.preferenceWeights, [key]: n }; })} />)}
+    </div>
+    <button className="secondary-button" onClick={() => update(p => {
+      Object.assign(p, defaults);
+      delete p.preferenceWeights;
+    })}>Reset optimisation defaults</button>
+  </details>;
+}
+
+export function TemplateDetails({ phase, from }) {
+  if (!from) return null;
+  try {
+    const result = createScheduleEvaluator(phase, from, { recurring: true })(phase.slots);
+    return <StudyTime phase={phase} result={result} from={from} />;
+  } catch (error) {
+    return <p role="alert">Cannot calculate weekly estimates. {error.message}</p>;
+  }
+}
+
+export function StudyTime({ phase, result, from }) {
+  const deadlines = result.subjects.flatMap(s => s.deadlines.map(d => ({
+    ...d, id: s.subjectId, name: phase.subjects.find(x => x.id === s.subjectId)?.name,
+  })));
+  // A collection may credit earlier phases toward the same deadline.
+  // Its generator tracks those credits separately from weekly evaluation.
+  const collection = phase.period;
+  return <section className="planning-details">
+    <strong>{result.scheduledMinutes} min scheduled (nominal) · {result.productiveMinutes} min estimated productive study</strong>
+    <p>{formatHours(result.targetMinutes / 60)}h requested · {formatHours(result.scheduledMinutes / 60)}h allocated · {result.overheadMinutes} min for planning and breaks combined · {result.unallocatedMinutes} min of goals unallocated</p>
+    <details>
+      <summary>Daily workload and deadlines · {collection ? collection.from + " – " + collection.until : from}</summary>
+      <p>Weekly template in minutes. Workload adds up estimated productive minutes multiplied by each subject’s effort rating. These estimates do not measure actual productivity.</p>
+      <div className="daily-scroll">
+        <table><thead><tr>{["Day", "Nominal", "Productive", "Workload", "Subjects", "Switches"].map(h => <th key={h}>{h}</th>)}</tr></thead>
+          <tbody>{result.days.map(d => <tr key={d.day}><th>{DAYS[d.day]}</th>
+            <td>{d.scheduledMinutes}</td><td>{d.productiveMinutes}</td><td>{d.workload}</td>
+            <td>{d.distinctSubjects}</td><td>{d.transitions}</td></tr>)}</tbody>
+        </table>
+      </div>
+      {collection ? <>
+        <p>Collection deadline estimates include work in earlier phases. These warnings reflect the original preview, before any later timetable edits.</p>
+        {collection.warnings?.length
+          ? collection.warnings.map((warning, index) => <p key={index}>{warning}</p>)
+          : <p>No shortfalls reported at generation.</p>}
+      </> : <>
+      <p>Deadline coverage counts scheduled time from {from} through each due date in this week, including cumulative requirements.</p>
+      {!deadlines.length && <p>No open deadlines with required hours due by week’s end.</p>}
+      {deadlines.map(d => <p key={d.id + d.date}>{d.name} · {d.date} · {formatHours(d.requiredMinutes / 60)}h required · {d.satisfied ? "Covered" : d.missingMinutes + " min short"}</p>)}
+      </>}
+    </details>
+  </section>;
+}

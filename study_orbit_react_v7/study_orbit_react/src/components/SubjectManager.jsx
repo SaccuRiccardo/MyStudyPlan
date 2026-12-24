@@ -20,7 +20,7 @@ function SubjectManager({ subjects, onSave, onDelete, onOpenDiary, onOpenSlides 
       )
     )
       return setError("That subject already exists.");
-    onSave({
+    if (onSave({
       ...subjects.find((subject) => subject.id === editing),
       id: editing || uid(),
       name: name.trim(),
@@ -28,7 +28,7 @@ function SubjectManager({ subjects, onSave, onDelete, onOpenDiary, onOpenSlides 
       color:
         subjects.find((subject) => subject.id === editing)?.color ||
         SUBJECT_COLORS[subjects.length % SUBJECT_COLORS.length],
-    });
+    }) === false) return;
     setEditing(null);
     setName("");
     setTier("A");

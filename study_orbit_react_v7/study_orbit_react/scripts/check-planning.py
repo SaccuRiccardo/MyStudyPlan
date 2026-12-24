@@ -1,0 +1,140 @@
+"""Run from the app directory with Python Playwright, Chromium and free dev ports."""
+from contextlib import ExitStack
+import os
+import socket
+import subprocess
+import tempfile
+import time
+from urllib.request import urlopen
+
+from playwright.sync_api import sync_playwright
+
+
+with tempfile.TemporaryDirectory() as root, ExitStack() as cleanup:
+    for port in (8766, 5173):
+        with socket.socket() as sock:
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            sock.bind(("127.0.0.1", port))
+    for script, url in [
+        ("server/index.js", "http://127.0.0.1:8766/api/health"),
+        ("node_modules/vite/bin/vite.js", "http://127.0.0.1:5173"),
+    ]:
+        proc = subprocess.Popen(
+            ["node", script], env={**os.environ, "STUDY_ORBIT_DATA_ROOT": root}
+        )
+        cleanup.callback(proc.wait, timeout=5)
+        cleanup.callback(proc.terminate)
+        for _ in range(100):
+            assert proc.poll() is None
+            try:
+                urlopen(url, timeout=1).close()
+                break
+            except OSError:
+                time.sleep(0.1)
+        else:
+            raise RuntimeError(f"Local server unavailable at {url}")
+
+    pw = cleanup.enter_context(sync_playwright())
+    browser = pw.chromium.launch(executable_path=os.getenv("CHROMIUM", "/usr/bin/chromium"))
+    cleanup.callback(browser.close)
+    page = browser.new_page(timezone_id="UTC")
+    errors = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    page.clock.set_fixed_time("2026-12-24T01:00:00Z")
+    page.goto("http://127.0.0.1:5173")
+
+    def click(name):
+        page.get_by_role("button", name=name, exact=True).click()
+
+    def fill(label, value):
+        page.get_by_label(label, exact=True).fill(value)
+
+    def saved():
+        page.get_by_text("Saved locally", exact=False).first.wait_for()
+
+    def fits():
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+    click("Create a phase")
+    click("Start with 3 + 2 + 2")
+    click("Continue")
+    for subject in ("Algebra", "History"):
+        page.locator("#newSubjectName").fill(subject)
+        click("Add subject")
+    click("Continue")
+    fill("Effort for Algebra", "8")
+    fill("Exam date for Algebra", "2027-01-11")
+    click("Add deadline for Algebra")
+    fill("Deadline name for Algebra, deadline 1", "Quiz")
+    fill("Due date for Algebra, deadline 1", "2026-12-27")
+    fill("Hours still needed for Algebra, deadline 1", "2")
+    click("Continue")
+    click("Suggest hours by priority")
+    planner = page.locator(".planner-content")
+    planner.get_by_text("Advanced optimisation settings").click()
+    weight = planner.get_by_label("Reduce subject switches")
+    weight.fill("0.3")
+    click("Reset optimisation defaults")
+    assert weight.input_value() == "0.04"
+    weight.fill("0.2")
+    click("Fill timetable")
+    page.get_by_text("Create your weekly rhythm").wait_for()
+    click("Continue")
+    planner.get_by_text("Daily workload and deadlines", exact=False).click()
+    assert planner.locator("tbody tr").count() == 7
+    assert "Covered" in planner.inner_text()
+    fits()
+    fill("Phase name", "Spring")
+    click("Save phase")
+    saved()
+
+    # Simulate the approach of an exam without modifying accepted goals.
+    page.clock.set_fixed_time("2027-01-05T01:00:00Z")
+    page.reload()
+    click("Preview timetable")
+    page.get_by_role("heading", name="Timetable preview").wait_for()
+    click("Dismiss")
+    page.clock.set_fixed_time("2026-12-24T01:00:00Z")
+    page.reload()
+    click("Toggle light / dark theme")
+    page.set_viewport_size({"width": 390, "height": 844})
+    page.get_by_text("Plan a phase collection").click()
+    fill("Collection name", "Finals")
+    assert page.get_by_label("Effort for Algebra").input_value() == "8"
+    assert page.get_by_label("Reduce subject switches").input_value() == "0.2"
+    click("Generate preview")
+    page.get_by_text("Edit configuration").wait_for()
+    fits()
+    page.get_by_label("Phase name", exact=True).first.fill("Review week")
+    click("Approve and save collection")
+    saved()
+    selected = page.locator(".phase-choice.selected")
+    assert "Spring" in selected.inner_text()
+    page.locator(".phase-filter").select_option(label="Finals")
+    page.get_by_role("button", name="Select today’s phase").click()
+    assert "Review week" in selected.inner_text()
+    page.locator(".phase-choice").last.click()
+    saved()
+    last = selected.inner_text()
+    page.reload()
+    assert selected.inner_text() == last
+    page.locator(".phase-filter").select_option(label="Standalone phases")
+    page.locator(".phase-choice").first.click()
+    saved()
+    page.reload()
+    assert "Spring" in selected.inner_text()
+    fits()
+
+    click("Backups")
+    page.locator(".backup-dialog").get_by_role("button", name="Save State").click()
+    page.locator(".backup-entry").first.wait_for()
+    click("Close backups")
+    page.get_by_role("button", name="Select today’s phase").click()
+    saved()
+    click("Backups")
+    page.once("dialog", lambda dialog: dialog.accept())
+    page.locator(".backup-entry button").first.click()
+    page.locator(".backup-dialog").wait_for(state="hidden")
+    assert "Spring" in selected.inner_text()
+    assert not errors, errors
+    print("Planning, recommendations, collections, persistence and restore passed.")

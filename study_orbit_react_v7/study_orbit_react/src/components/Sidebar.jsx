@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import {
   ChevronRight,
   CirclePlus,
@@ -13,7 +14,7 @@ import {
   CalendarDays,
   Library,
 } from "lucide-react";
-import { phaseForWeek, formatClock, displayDate, formatHours } from "../lib/time.js";
+import { dateKey, phaseForWeek, formatClock, displayDate, formatHours } from "../lib/time.js";
 import { scheduledHours } from "../lib/planner.js";
 
 /** @brief Navigate phases and display local time and marked weekly progress. */
@@ -32,6 +33,15 @@ export default function Sidebar({
   onTheme,
   onBackups,
 }) {
+  const [filter, setFilter] = useState("all");
+  useEffect(() => setFilter("all"), [data.phase]);
+  const collections = new Map(data.phases.filter(p => p.collection)
+    .map(p => [p.collection.id, p.collection.name]));
+  const today = dateKey(now);
+  const current = p => p.period && p.period.from <= today && today <= p.period.until;
+  const group = p => p.collection?.id ?? "standalone";
+  const selected = collections.has(filter) || filter === "standalone" ? filter : "all";
+  const visible = data.phases.filter(p => selected === "all" || group(p) === selected);
   const total = activePhase ? scheduledHours(phaseForWeek(activePhase, now)) : 0;
   const pct = total ? Math.min(100, (hoursDone / total) * 100) : 0;
   return (
@@ -62,18 +72,34 @@ export default function Sidebar({
             <CirclePlus size={18} />
           </button>
         </div>
+        {collections.size > 0 && <>
+          <select className="phase-filter" aria-label="Filter phases" value={selected}
+            onChange={event => setFilter(event.target.value)}>
+            <option value="all">All phases</option>
+            <option value="standalone">Standalone phases</option>
+            {[...collections].map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+          </select>
+          {visible.filter(current).map(p =>
+            <button key={p.id} className="secondary-button" disabled={p.id === data.phase}
+              onClick={() => onPhase(p.id)}>
+              {p.id === data.phase ? "Active today" : "Select today’s phase"} · {p.collection?.name} · {p.name}
+            </button>)}
+          {!visible.length && <small>No standalone phases yet.</small>}
+          {collections.has(selected) && !visible.some(current) && <small>No phase covers today.</small>}
+        </>}
         <div className="phase-list">
-          {data.phases.map((p) => (
+          {visible.map((p) => (
             <button
               key={p.id}
               className={`phase-choice ${data.phase === p.id ? "selected" : ""}`}
+              aria-pressed={data.phase === p.id}
               onClick={() => onPhase(p.id)}
             >
               <span className="phase-mark" />
               <span className="phase-copy">
                 {p.collection && p.period && <>
                   <small className="collection-name">{p.collection.name}</small>
-                  <small>{p.period.from} – {p.period.until}</small>
+                  <small>{current(p) && "Today · "}{p.period.from} – {p.period.until}</small>
                 </>}
                 <strong>{p.name}</strong>
                 <small>

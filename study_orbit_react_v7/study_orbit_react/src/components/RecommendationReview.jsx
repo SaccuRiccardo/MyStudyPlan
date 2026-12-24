@@ -1,3 +1,4 @@
+import { StudyTime } from "./PlanningDetails.jsx";
 import { useMemo, useState, useEffect } from "react";
 import { assessReview, hoursDraft, previewReview } from "../lib/recommendationReview.js";
 import { DAYS, dateKey, formatSlotTime } from "../lib/time.js";
@@ -10,6 +11,8 @@ export default function RecommendationReview({ phase, day, blocks, journal, onDr
   const key = "study-orbit:recommendation:v1:" + phase.id;
   const [revision, refresh] = useState(0);
   const [preview, setPreview] = useState(null);
+  const [previewing, setPreviewing] = useState(false);
+  const [previewError, setPreviewError] = useState("");
   const [storageError, setStorageError] = useState(false);
   const review = useMemo(() => assessReview(phase, day, read(key)), [phase, day, key, revision]);
   const { report, record } = review;
@@ -24,6 +27,21 @@ export default function RecommendationReview({ phase, day, blocks, journal, onDr
   const decide = status => { setRequested(null); setDecision({ review, status }); };
   const name = id => phase.subjects.find(s => s.id === id)?.name || id;
   const describe = s => DAYS[s.day] + " " + formatSlotTime(s.start) + "–" + formatSlotTime(s.end) + " · " + name(s.subjectId);
+  async function buildPreview() {
+    setPreviewing(true);
+    setPreviewError("");
+    setPreview(null);
+    try {
+      await new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve, 0)));
+      const result = previewReview(phase, review, day, blocks, journal);
+      if (!result) throw new Error("The plan changed. Recalculate recommendations.");
+      setPreview({ review, blocks, journal, result });
+    } catch (error) {
+      setPreviewError(error.message);
+    } finally {
+      setPreviewing(false);
+    }
+  }
   const candidate = preview?.review === review && preview.blocks === blocks && preview.journal === journal && preview.result;
   return <section className="panel recommendation-review" aria-label="Study plan recommendations">
     <h2>Study plan recommendations</h2>
@@ -41,13 +59,22 @@ export default function RecommendationReview({ phase, day, blocks, journal, onDr
       {s.deadlines?.map(d => <p key={d.id}>{s.name} · {d.name} · {d.date} · {d.status}</p>)}</div>)}
       {report.deadlineShortfalls.map(d => <p key={d.subjectId+d.date}>{name(d.subjectId)} needs {d.missingMinutes} more minutes by {d.date}.</p>)}
       {report.allocation.errors.map(e => <p key={e} role="alert">{e}</p>)}
-      {candidate && <div><h3>Timetable preview</h3><p>{candidate.status} · {candidate.evaluation.unallocatedMinutes} minutes unallocated. {candidate.reason}</p>
+      {candidate && <div><h3>Timetable preview</h3>
+      <p>{candidate.reason || ({
+        complete: "All goals and requirements covered.",
+        invalid: "Check locked sessions and availability before filling.",
+        "budget-exhausted": "Search limit reached. A better arrangement may be possible.",
+      })[candidate.status] || "Some requirements could not be covered."}</p>
+      <StudyTime phase={phase} result={candidate.evaluation} from={day} />
       {candidate.evaluation.violations.map((v,i) => <p key={i}>{v.code}</p>)}
       {["Remove","Add"].map((label,i) => { const [from,to] = i ? [candidate.slots,phase.slots] : [phase.slots,candidate.slots];
         const diff = from.filter(s => !to.some(t => t.id === s.id));
         return <p key={label}><strong>{label}</strong> · {diff.map(describe).join(", ") || "None"}</p>; })}</div>}
-      <p>Accept the hours to review them in a draft. Save phase commits your changes.</p>
-      <div className="review-actions"><button className="secondary-button" disabled={!report.allocation.targetHours} onClick={() => setPreview({review, blocks, journal, result:previewReview(phase, review, day, blocks, journal)})}>Preview timetable</button>
+      <p>Accept hours to open a draft with your current sessions. Choose Fill timetable there to rearrange sessions. Save phase applies the draft.</p>
+      {previewing && <p role="status">Preparing timetable preview…</p>}
+      {previewError && <p role="alert">{previewError}</p>}
+      <div className="review-actions" inert={previewing}>
+      <button className="secondary-button" disabled={!report.allocation.targetHours} onClick={buildPreview}>Preview timetable</button>
       <button className="primary-button" disabled={!report.allocation.targetHours} onClick={() => {
         const draft = hoursDraft(phase, review, dateKey(new Date()));
         if (draft) { decide("accepted"); onDraft(draft); }

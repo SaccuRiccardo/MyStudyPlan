@@ -1,0 +1,31 @@
+.planning-details {
+  min-width: 0;
+  margin: 14px 0;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--card-muted);
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.planning-details summary, .priority-editor summary { cursor: pointer; color: var(--accent); font-weight: 700; }
+.planning-details p { color: var(--muted); margin: 8px 0; }
+.preference-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(190px,100%),1fr));
+  gap: 12px;
+  margin: 14px 0;
+}
+.preference-grid label { display: grid; align-content: end; gap: 4px; }
+.preference-grid input, .phase-filter { width: 100%; min-width: 0; }
+.daily-scroll { overflow-x: auto; }
+.daily-scroll table { width: 100%; text-align: right; font-variant-numeric: tabular-nums; }
+.daily-scroll :is(td,th) { padding: 5px; border-bottom: 1px solid var(--line); }
+.daily-scroll th:first-child { text-align: left; }
+.sidebar-section { min-width: 0; grid-template-columns: minmax(0,1fr); }
+.phase-filter { font-size: 12px; }
+.phase-choice, .sidebar-section > .secondary-button { min-inline-size: 0; overflow-wrap: anywhere; }
+@media (max-width: 850px) {
+  .phase-list .phase-choice { flex: 0 0 220px; }
+}

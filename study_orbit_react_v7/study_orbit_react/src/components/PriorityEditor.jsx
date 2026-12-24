@@ -141,13 +141,21 @@ function SubjectPriority({ subject, asOf, change }) {
           <Plus size={15} aria-hidden="true" /> Add deadline
         </button>
       </div>
-      <p className="priority-breakdown">
-        {eligible
-          ? `Base ${base.toFixed(2)} + exam ${urgency.toFixed(2)} + deadlines ${boost.toFixed(2)}`
-          : studyStatus === "active"
-            ? "Exam date reached. Set a new date, allow continued study or mark the subject completed."
-            : "Only active subjects receive suggested study time."}
-      </p>
+      <details open={!eligible}>
+        <summary>Priority factors</summary>
+        <p>Effort sets the base. The exam bonus doubles every 10 days as the exam approaches. Open deadlines add up to 2 points based on importance and proximity.</p>
+        <p className="priority-breakdown">
+          {eligible
+            ? `Base ${base.toFixed(2)} + exam ${urgency.toFixed(2)} + deadlines ${boost.toFixed(2)}`
+            : studyStatus === "active"
+              ? "Exam date reached. Set a new date, allow continued study or mark the subject completed."
+              : "Only active subjects receive suggested study time."}
+        </p>
+        <button type="button" className="secondary-button" onClick={() => change(current => {
+          delete current.effort;
+          for (const item of current.deadlines ?? []) item.importance = "normal";
+        })}>Reset effort and deadline importance</button>
+      </details>
       {subject.examDate && (
         <label className="priority-continue">
           <input
@@ -189,8 +197,7 @@ export default function PriorityEditor({ draft, update, asOf }) {
     <div className="priority-editor">
       <p>
         Rate a typical session from 1 (light) to 10 (demanding).
-        Scores on {asOf} include an exam bonus that doubles every 10 days
-        and up to 2 extra points for open deadlines.
+        Priorities reflect upcoming exams and open deadlines as of {asOf}.
       </p>
       {draft.subjects.map((subject) => (
         <SubjectPriority

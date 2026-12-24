@@ -1,6 +1,7 @@
-import { useState, useRef } from "react";
+import { Preferences, TemplateDetails } from "./PlanningDetails.jsx";
+import { useState, useRef, useEffect } from "react";
 import { addDays, generate, propose } from "../lib/collections.js";
-import { dateKey, DAYS, formatSlotTime } from "../lib/time.js";
+import { dateKey, mondayFor, parseDate, DAYS, formatSlotTime } from "../lib/time.js";
 import { starterWindows } from "../lib/availability.js";
 import PriorityEditor from "./PriorityEditor.jsx";
 import AvailabilityEditor from "./AvailabilityEditor.jsx";
@@ -32,7 +33,7 @@ function Capacity({ value, presets, set }) {
   );
 }
 
-export default function Collections({ data, active, onApprove }) {
+export default function Collections({ data, active, dirty, onApprove }) {
   const byId = new Map(
     data.phases.flatMap((p) => p.subjects).map((s) => [s.id, s]),
   );
@@ -66,13 +67,18 @@ export default function Collections({ data, active, onApprove }) {
   const cache = useRef(new Map());
   const [draft, review] = useState(null);
   const [error, warn] = useState("");
+  useEffect(() => () => { dirty.current = false; }, [dirty]);
   function update(edit) {
+    dirty.current = true;
     const copy = structuredClone(config);
     edit(copy);
     set(copy);
     warn("");
   }
-  function preview(rows) {
+  const [busy, setBusy] = useState(false);
+  async function preview(rows) {
+    setBusy(true);
+    await new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve, 0)));
     try {
       const ranges = rows || propose(config);
       const phases = generate(config, ranges, cache.current);
@@ -80,6 +86,8 @@ export default function Collections({ data, active, onApprove }) {
       warn("");
     } catch (e) {
       warn(e.message);
+    } finally {
+      setBusy(false);
     }
   }
   function changeDate(i, date) {
@@ -99,6 +107,8 @@ export default function Collections({ data, active, onApprove }) {
         Start from your subjects and weekly preferences. Existing phases and
         study records stay unchanged.
       </p>
+      {busy && <p role="status">Building phase timetables…</p>}
+      <div inert={busy}>
       {!draft ? (
         <>
           <div className="collection-fields">
@@ -224,6 +234,7 @@ export default function Collections({ data, active, onApprove }) {
               asOf={config.start}
             />
           )}
+          <Preferences value={config.preferences} update={edit => update(c => edit(c.preferences))} />
           <button className="primary-button" onClick={() => preview()}>
             Generate preview
           </button>
@@ -302,6 +313,7 @@ export default function Collections({ data, active, onApprove }) {
                     {w}
                   </p>
                 ))}
+                <TemplateDetails phase={p} from={dateKey(mondayFor(parseDate(from)))} />
                 <details>
                   <summary>
                     Timetable · {p.slots.length} recurring blocks
@@ -347,10 +359,12 @@ export default function Collections({ data, active, onApprove }) {
               </article>
             );
           })}
+          {draft.phases.some(p => !p.name.trim()) && <p role="alert">Name each phase before approval.</p>}
           <button
             className="primary-button"
             disabled={draft.phases.some((p) => !p.name.trim())}
             onClick={() => {
+              dirty.current = false;
               onApprove(config.name, draft.phases);
               review(null);
               set({ ...config, name: "" });
@@ -360,6 +374,7 @@ export default function Collections({ data, active, onApprove }) {
           </button>
         </>
       )}
+      </div>
       {error && (
         <p role="alert" className="priority-warning">
           {error}

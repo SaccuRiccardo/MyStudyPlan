@@ -128,21 +128,3 @@
 .hours-editor .weekly-goal-limit input {
   width: 76px;
 }
-
-.fill-options {
-  margin-top: 16px;
-  color: var(--muted);
-  font-size: 12px;
-  line-height: 1.5;
-}
-.fill-options summary {
-  cursor: pointer;
-  font-weight: 700;
-  color: var(--accent);
-}
-.fill-options .hours-metrics { margin-top: 10px; }
-.fill-options .hours-metrics input {
-  width: 100%;
-  min-width: 0;
-  font-size: 14px;
-}
