@@ -71,7 +71,7 @@ export default function AvailabilityEditor({ windows, onChange }) {
                 className="text-button"
                 disabled={!windows.some((window) => window.day === index)}
                 onClick={() => copyWeekdays(index)}
-                aria-label={`Copy ${day} to weekdays`}
+                aria-label={`Copy to weekdays from ${day}`}
               >
                 <Copy size={13} />
                 Copy to weekdays

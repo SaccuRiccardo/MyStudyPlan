@@ -204,7 +204,7 @@ export default function SlidesReader({
           </div>
           <div className="slides-pdf-toolbar-slot" ref={setControlsTarget} />
           <div className="slides-timer-actions">
-            <button type="button" className="secondary-button" title={sidebarHidden ? "Show PDF files" : "Hide PDF files"} aria-label={sidebarHidden ? "Show PDF sidebar" : "Hide PDF sidebar"} aria-expanded={!sidebarHidden} aria-controls={sidebarId} onClick={() => setSidebarHidden(previous => !previous)}>
+            <button type="button" className="secondary-button" title={sidebarHidden ? "Show PDF files" : "Hide PDF files"} aria-expanded={!sidebarHidden} aria-controls={sidebarId} onClick={() => setSidebarHidden(previous => !previous)}>
               {sidebarHidden ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}{sidebarHidden ? "Show files" : "Hide files"}
             </button>
             <button type="button" className="primary-button" title={timer.running ? "Pause timer" : "Start timer"} onClick={() => {

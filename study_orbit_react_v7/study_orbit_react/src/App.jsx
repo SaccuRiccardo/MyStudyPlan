@@ -621,7 +621,7 @@ export default function App() {
       </div>
     );
   if (!data)
-    return <div className="loading-page">Loading your local study state…</div>;
+    return <div className="loading-page" role="status">Loading your local study state…</div>;
   return (
     <>
       <Layout

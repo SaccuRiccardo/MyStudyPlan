@@ -25,7 +25,7 @@ import {
   planningWarnings,
 } from "../lib/flexiblePlanner.js";
 import { useDialog } from "../hooks/useDialog.js";
-import { useState, useRef } from "react";
+import { useEffect, useState, useRef } from "react";
 import {
   X,
   ChevronLeft,
@@ -290,6 +290,10 @@ export default function PhasePlanner({
     library.find((subject) => subject.kind === "flexible");
   const dialogRef = useRef(null);
   useDialog(dialogRef, close);
+  const stepTitle = useRef(null);
+  useEffect(() => {
+    if (!filling) stepTitle.current?.focus({ preventScroll: true });
+  }, [step, filling]);
   /** @brief Search for a fill after painting feedback; locks are validated and preserved verbatim. */
   const fill = async () => {
     if (!targetSum(draft) && !draft.slots.some(preserveSession) && !draft.subjects.some(s => s.minHours || s.deadlines?.some(d => d.requiredHours)))
@@ -395,7 +399,7 @@ export default function PhasePlanner({
       >
         <div className="planner-header">
           <div>
-            <span className="dialog-caption">STUDY ORBIT · PHASE BUILDER</span>
+            <span className="dialog-caption">Draft · Step {step + 2} of {STEPS.length} · {STEPS[step + 1]}</span>
             <h2 id="plannerHeading">
               {mode === "recommendation" ? "Review suggested hours" : mode === "edit"
                 ? "Edit study phase"
@@ -417,6 +421,7 @@ export default function PhasePlanner({
           {STEPS.map((name, index) => (
             <button
               key={name}
+              aria-current={index - 1 === step ? "step" : undefined}
               type="button"
               disabled={filling || index - 1 > visited}
               className={index - 1 === step ? "active" : ""}
@@ -437,7 +442,7 @@ export default function PhasePlanner({
         </div>
         <div key={step} className="planner-content" inert={filling}>
           <div className="step-heading">
-            <h3>{title(step)}</h3>
+            <h3 tabIndex={-1} ref={stepTitle}>{title(step)}</h3>
             <p>{description(step)}</p>
           </div>
           {step === -1 && (

@@ -51,7 +51,7 @@ function Session({ phase, date, slot, status, progress, onProgress, onEdit, onOp
           })} aria-label={`Open study log for ${subject?.name || "session"}`}>
             {slot.title || subjectName(phase, slot.subjectId)}
           </button>
-          {slot.fixed && (
+          {(slot.fixed || slot.protected) && (
             <span className="fixed-label">
               <Pin size={10} /> LOCKED
             </span>

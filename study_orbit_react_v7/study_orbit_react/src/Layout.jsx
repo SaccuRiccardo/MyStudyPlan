@@ -49,7 +49,7 @@ export default function Layout({
             </p>
           </div>
           <div className="header-actions">
-            <span
+            <span role="status"
               className={`save-indicator ${saving === "error" ? "error" : ""}`}
             >
               {saving === "saving"

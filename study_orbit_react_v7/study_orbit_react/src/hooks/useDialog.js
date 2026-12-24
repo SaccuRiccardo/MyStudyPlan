@@ -1,21 +1,32 @@
-import { useEffect, useRef } from "react";
+import { useLayoutEffect, useRef } from "react";
 
 /** @brief Keep keyboard focus inside a modal and return it to the previous control on close. */
 export function useDialog(ref, onClose) {
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
-  useEffect(() => {
+  useLayoutEffect(() => {
     const previous = document.activeElement;
     const dialog = ref.current;
     if (!dialog) return;
+    // Exclude the background from keyboard and assistive navigation, including
+    // dialogs rendered inside a page instead of at the workspace root.
+    const background = [];
+    for (let node = dialog; node?.parentElement && node.id !== "root"; node = node.parentElement) {
+      for (const sibling of node.parentElement.children) {
+        if (!sibling.inert && sibling !== node && !sibling.matches(".toast")) {
+          sibling.inert = true;
+          background.push(sibling);
+        }
+      }
+    }
     const controls = () =>
       [
         ...dialog.querySelectorAll(
-          "button, input, select, textarea, a[href], [tabindex]",
+          "button, input, select, textarea, summary, a[href], [tabindex]",
         ),
       ].filter(
         (element) =>
-          !element.disabled &&
+          !element.matches(":disabled") && !element.closest("[inert]") &&
           element.tabIndex >= 0 &&
           element.getClientRects().length,
       );
@@ -44,6 +55,7 @@ export function useDialog(ref, onClose) {
     dialog.addEventListener("keydown", handleKey);
     return () => {
       dialog.removeEventListener("keydown", handleKey);
+      for (const element of background) element.inert = false;
       if (previous?.isConnected) previous.focus();
     };
   }, [ref]);
