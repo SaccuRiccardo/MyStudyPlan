@@ -1,3 +1,4 @@
+import DaySummary from "./components/DaySummary.jsx";
 import { TemplateDetails } from "./components/PlanningDetails.jsx";
 import Collections from "./components/Collections.jsx";
 import { phaseForWeek } from "./lib/time.js";
@@ -317,7 +318,7 @@ export default function App() {
       end: stored?.end ?? detail?.end ?? slot?.end ?? null,
     });
     setView("diary");
-    window.scrollTo({ top: 0, behavior: "smooth" });
+
   }, []);
   const saveDiaryEntry = useCallback(async (context, patch) => {
     let result;
@@ -723,12 +724,6 @@ export default function App() {
                 <button className="primary-button" onClick={() => setView("subjects")}>Open subjects</button>
               </section>
             ))}
-            <div hidden={view !== "focus"}>
-                <Collections dirty={collectionDirty} key={JSON.stringify([activePhase?.id, collectionRevision])} data={data} active={activePhase} onApprove={(name, phases) => {
-                  change(d => approveCollection(d, name, phases, uid()), ["phases"]);
-                  setNotice("Collection saved. Select a phase to use it.");
-                }} />
-            </div>
             {view === "focus" && (
               <>
                 {!activePhase ? (
@@ -759,10 +754,6 @@ export default function App() {
                   </div>
                 ) : (
                   <>
-                    {activePhase.availability && <RecommendationReview phases={data.phases} key={activePhase.id} phase={activePhase} day={todayKey}
-                      blocks={data.blocks} journal={data.journal} onDraft={phase => setWizard({
-                        mode: "recommendation", phase, key: uid(), original: JSON.stringify(activePhase), day: todayKey
-                      })} />}
                     <div className="top-grid">
                       <DashboardWidget
                         phase={activePhase}
@@ -779,6 +770,11 @@ export default function App() {
                         onEdit={openEditor}
                       />
                     </div>
+                    <DaySummary phase={activePhase} today={calendarToday} blocks={data.blocks} hoursDone={hoursDone} />
+                    {activePhase.availability && <RecommendationReview phases={data.phases} key={activePhase.id} phase={activePhase} day={todayKey}
+                      blocks={data.blocks} journal={data.journal} onDraft={phase => setWizard({
+                        mode: "recommendation", phase, key: uid(), original: JSON.stringify(activePhase), day: todayKey
+                      })} />}
                     {activePhase.availability && <details className="planning-details">
                       <summary>Weekly time and workload · week of {allocationWeek}</summary>
                       <TemplateDetails weekOnly phases={data.phases} phase={activePhase} from={allocationWeek} />
@@ -810,6 +806,12 @@ export default function App() {
                 )}
               </>
             )}
+            <div className="collection-wrap" hidden={view !== "focus"}>
+                <Collections dirty={collectionDirty} key={JSON.stringify([activePhase?.id, collectionRevision])} data={data} active={activePhase} onApprove={(name, phases) => {
+                  change(d => approveCollection(d, name, phases, uid()), ["phases"]);
+                  setNotice("Collection saved. Select a phase to use it.");
+                }} />
+            </div>
           </div>
           <aside className="workspace-audio" aria-label="Focus music">
             <FocusShelf

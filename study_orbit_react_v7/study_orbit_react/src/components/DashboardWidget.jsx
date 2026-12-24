@@ -69,7 +69,7 @@ export default function DashboardWidget({
       </div>
       <h2 className="hero-title">
         {mode === "free"
-          ? "Your time is yours."
+          ? "No session in progress"
           : mode === "handoff"
             ? `Wrap up: ${currentTitle}`
             : currentTitle}
@@ -79,7 +79,7 @@ export default function DashboardWidget({
           ? `${formatSlotTime(event.slot.start)}–${formatSlotTime(event.slot.end)} · ${event.slot.fixed ? "Fixed commitment" : "Your scheduled focus time"}`
           : mode === "handoff"
             ? "Write a concrete next action while the material is fresh."
-            : "Rest or prepare at your own pace. Optional time remains optional."}
+            : "Check what’s next or take a break."}
       </p>
       {mode === "study" && (
         <div className="resume-card">
@@ -110,7 +110,7 @@ export default function DashboardWidget({
                 ? "TIME LEFT TO PLAN"
                 : "NEXT SESSION IN"}
           </span>
-          <div className="countdown">
+          <div className="countdown" role="timer">
             {next || event ? formatCount(until) : "—"}
           </div>
         </div>

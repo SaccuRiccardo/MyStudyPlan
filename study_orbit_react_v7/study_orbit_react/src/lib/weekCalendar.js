@@ -54,3 +54,12 @@ export function calendarNow(now, start, end) {
           : null,
   };
 }
+
+/** Keep open work visible even when its due date has passed. */
+export function milestones(phase) {
+  return phase.subjects.flatMap(subject => [
+    ...(subject.examDate ? [{ date: subject.examDate, label: subject.name + " exam", exam: true }] : []),
+    ...(subject.deadlines ?? []).filter(d => d.status === "open" && d.date)
+      .map(d => ({ date: d.date, label: subject.name + " · " + d.name })),
+  ]).sort((a, b) => a.date.localeCompare(b.date));
+}

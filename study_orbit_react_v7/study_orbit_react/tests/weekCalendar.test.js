@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { calendarSegments, calendarRange, calendarStudyDate } from "../src/lib/weekCalendar.js";
+import { calendarSegments, calendarRange, calendarStudyDate, milestones } from "../src/lib/weekCalendar.js";
 test("calendar shows full weeks and splits overnight sessions on their civil days", () => {
   const slots = [
     { id: "mon", day: 0, start: 1380, end: 1530 },
@@ -85,4 +85,10 @@ test("live marker follows local civil time, including seconds and midnight rollo
     calendarNow(new Date(2026, 10, 5, 20, 0), 540, 1080).percent,
     100,
   );
+});
+
+test("milestones order open work and exams by date without completed or cancelled work", () => {
+  const phase = { subjects: [{ name: "Math", examDate: "2027-03-10", deadlines:
+    ["completed", "open", "cancelled"].map(status => ({ name: status, date: "2027-02-01", status })) }] };
+  assert.deepEqual(milestones(phase).map(item => item.label), ["Math · open", "Math exam"]);
 });

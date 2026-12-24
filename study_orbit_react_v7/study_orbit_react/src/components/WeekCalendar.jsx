@@ -44,7 +44,7 @@ function WeekCalendar({ phase, selectedDate, onSelectDate, onOpenSession }) {
   const weekLabel = `${monday.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })} – ${days[6].toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}`;
   return (
     <section
-      className="panel section-panel week-calendar"
+      id="timetable" tabIndex={-1} className="panel section-panel week-calendar"
       aria-labelledby="weekCalendarTitle"
     >
       <div className="section-top">

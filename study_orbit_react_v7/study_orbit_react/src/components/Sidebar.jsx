@@ -8,7 +8,7 @@ import {
   Orbit,
   Sun,
   Moon,
-  ArchiveRestore,
+
   Monitor,
   Settings,
   CalendarDays,
@@ -31,7 +31,7 @@ export default function Sidebar({
   onDuplicate,
   onDelete,
   onTheme,
-  onBackups,
+
 }) {
   const [filter, setFilter] = useState("all");
   useEffect(() => setFilter("all"), [data.phase]);
@@ -45,14 +45,15 @@ export default function Sidebar({
   const total = activePhase ? scheduledHours(phaseForWeek(activePhase, now)) : 0;
   const pct = total ? Math.min(100, (hoursDone / total) * 100) : 0;
   return (
-    <aside className="sidebar">
+    <aside id="manage" tabIndex={-1} className="sidebar" aria-label="Phases and settings">
+      <a href="#workspace" className="mobile-menu">Back to workspace</a>
       <div className="brand">
         <div className="brand-icon">
           <Orbit size={23} />
         </div>
         <div>
           Study <span>Orbit</span>
-          <small>YOUR PERSONAL WORKSPACE</small>
+
         </div>
       </div>
       <div className="side-divider" />
@@ -64,13 +65,6 @@ export default function Sidebar({
       <div className="sidebar-section">
         <div className="sidebar-title">
           <span>YOUR PHASES</span>
-          <button
-            className="icon-button tiny"
-            title="Create phase"
-            onClick={onCreate}
-          >
-            <CirclePlus size={18} />
-          </button>
         </div>
         {collections.size > 0 && <>
           <select className="phase-filter" aria-label="Filter phases" value={selected}
@@ -87,6 +81,9 @@ export default function Sidebar({
           {!visible.length && <small>No standalone phases yet.</small>}
           {collections.has(selected) && !visible.some(current) && <small>No phase covers today.</small>}
         </>}
+        {activePhase && !visible.includes(activePhase) && (
+          <small>Active: {activePhase.name} · outside this filter</small>
+        )}
         <div className="phase-list">
           {visible.map((p) => (
             <button
@@ -159,14 +156,6 @@ export default function Sidebar({
           onClick={onTheme}
         >
           {data.theme === "dark" ? <Sun size={18} /> : <Moon size={18} />}
-        </button>
-        <button
-          className="icon-button"
-          title="Snapshots and restore"
-          aria-label="Open backups"
-          onClick={onBackups}
-        >
-          <ArchiveRestore size={18} />
         </button>
         <button
           className="icon-button"
