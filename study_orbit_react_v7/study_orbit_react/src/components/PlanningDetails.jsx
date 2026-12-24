@@ -1,7 +1,7 @@
 import { datedPlanningInput } from "../lib/datedSchedule.js";
 import { collectionCoverage } from "../lib/collections.js";
 import { useState } from "react";
-import { createScheduleEvaluator, DEFAULT_PREFERENCE_WEIGHTS } from "../lib/scheduleEvaluator.js";
+import { createScheduleEvaluator, defaultWeights } from "../lib/scheduleEvaluator.js";
 import { DAYS, HANDOFF_MINUTES, formatHours, phaseForWeek, parseDate } from "../lib/time.js";
 import "./planningDetails.css";
 
@@ -16,7 +16,7 @@ const labels = {
   imbalance: "Balance cognitive workload",
   switching: "Reduce subject switches",
   overhead: "Limit planning and break time",
-  short: "Avoid short blocks",
+  short: "Avoid blocks under 90 minutes",
   diversity: "Limit extra subjects per day",
 };
 
@@ -58,7 +58,7 @@ export function Preferences({ value, update, children }) {
     <h4>Optimisation weights</h4>
     <p>Higher weights give a preference more influence when coverage is equal. Zero turns it off. Fill again to apply changes.</p>
     <div className="preference-grid">
-      {Object.entries(DEFAULT_PREFERENCE_WEIGHTS).map(([key, fallback]) =>
+      {Object.entries(defaultWeights(value)).map(([key, fallback]) =>
         <Preference key={key} label={labels[key]} value={value.preferenceWeights?.[key] ?? fallback}
           set={n => update(p => { p.preferenceWeights = { ...p.preferenceWeights, [key]: n }; })} />)}
     </div>

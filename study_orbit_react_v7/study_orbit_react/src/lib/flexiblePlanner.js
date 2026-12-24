@@ -40,7 +40,7 @@ export function suggestForAvailability(phase, asOf = dateKey(new Date()), academ
   const weights = phase.smartPlanning ? undefined : Object.fromEntries(
     phase.subjects.map(({ id, tier }) => [id, TIER_WEIGHTS[tier] || 1]),
   );
-  const { targetHours, totalTarget, errors } = allocateWeek(phase, asOf, { weights, academicCalendar: phase.academicType === "lecture" ? academicCalendar : undefined });
+  const { targetHours, totalTarget, errors } = allocateWeek(phase, asOf, { weights, useFullWeek: phase.academicType === "lecture", academicCalendar: phase.academicType === "lecture" ? academicCalendar : undefined });
   if (errors.length) return { ...phase, allocationErrors: errors };
   return { ...phase, targetHours, totalTarget };
 }

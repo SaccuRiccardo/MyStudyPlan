@@ -92,6 +92,8 @@ export function orderedTasks(tasks) {
 }
 
 export function lectureError(phase) {
+  if (phase.limitWeeklyFill !== undefined && typeof phase.limitWeeklyFill !== "boolean")
+    return "Choose whether to apply learning task limits to weekly Fill.";
   const issue = policyError(phase.learningPolicy);
   if (issue) return issue;
   if (phase.academicType !== undefined && (typeof phase.academicType !== "string" || !Object.hasOwn(PHASE_TYPES, phase.academicType)))

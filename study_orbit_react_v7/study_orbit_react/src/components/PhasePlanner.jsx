@@ -1,3 +1,4 @@
+import { limitsWeeklyFill, learningSettings } from "../lib/learningPolicy.js";
 import { dailyRestrictions, remainingWork } from "../lib/timetableDiagnostics.js";
 import { lectureWeek, weekDates } from "../lib/lectureWeek.js";
 import LecturePlanner from "./LecturePlanner.jsx";
@@ -13,7 +14,7 @@ import {
   splitTimetableRow,
 } from "../lib/manualTimetable.js";
 import { roundHalfHours, isHalfHourGoal } from "../lib/halfHours.js";
-import { boundsErrors, weeklyLimitErrors } from "../lib/allocationEngine.js";
+import { boundsErrors, weeklyLimitErrors, weeklyFillCapacity } from "../lib/allocationEngine.js";
 import { isGeneratedSession, preserveSession } from "../lib/studyBlocks.js";
 import AvailabilityEditor from "./AvailabilityEditor.jsx";
 import { Preferences, TemplateDetails } from "./PlanningDetails.jsx";
@@ -97,7 +98,7 @@ function title(step, lecture) {
 /** @brief Explain the decision the user makes at each planner step. */
 function description(step, lecture) {
   if (step === "period") return "Choose a starting point for this phase. You can change it later.";
-  if (lecture && step === 2) return "Set goals for independent work outside class. Fill timetable uses your study windows and accounts for dated classes.";
+  if (lecture && step === 2) return "Suggest weekly goals from your available study time. Fill prefers sessions of at least 90 minutes when possible.";
   if (lecture && step === 0) return "Add the courses you attend and any other subjects you want to study.";
   if (step === "classes") return "Choose a course, then drag over its hours or use + for exact times. Select a class to edit it.";
   if (lecture && step === -1) return "Draw your weekly study time. Live classes and travel take priority on the dates they occur.";
@@ -394,7 +395,7 @@ export default function PhasePlanner({
           outcome, ...remainingWork(next, evaluation),
           ...dailyRestrictions(report.dailyLimits),
           ...(reason ? [] : ["Try adding an earlier study window, moving a preserved session or adjusting a goal. Then run Fill timetable again."]),
-          ...(lecture ? ["Review daily limits and breaks in Classes → Learning tasks, recordings and workload settings → Workload, practice and timing."] : []),
+          ...(lecture && limitsWeeklyFill(draft) ? ["Review daily limits and breaks in Classes → Learning tasks, recordings and workload settings → Workload, practice and timing."] : []),
         ], [2, -1, 1, "classes", 3]);
       }
       setDraft(copyAvailabilityRows(next));
@@ -470,9 +471,10 @@ export default function PhasePlanner({
   const actual = hoursBySubject(assigned);
   const issues = flexibleErrors({ ...assigned, name: draft.name || "Draft" });
   const warnings = planningWarnings(assigned);
-  const capacity = useMemo(() => lecture && (step === 2 || step === 3)
-    ? lectureWeek(draft, weekDates(fillFrom || asOf), academicCalendar).hours
-    : availableHours(draft.availability.windows), [lecture, step, draft, fillFrom, asOf, academicCalendar]);
+  const capacity = useMemo(() => lecture && !academicIssue && (step === 2 || step === 3)
+    ? weeklyFillCapacity(draft, fillFrom || asOf, academicCalendar)
+    : availableHours(draft.availability.windows), [lecture, step, draft, fillFrom, asOf, academicCalendar, academicIssue]);
+  const policy = learningSettings(draft);
   function choosePeriod(type) {
     if (draft.academicType !== type) {
       update(phase => {
@@ -892,7 +894,7 @@ export default function PhasePlanner({
             <>
               <div className="hours-metrics">
                 <div className="hours-figure">
-                  <span>{lecture ? "Study time · week of " + weekDates(fillFrom || asOf)[0] : "Usable study time"}</span>
+                  <span>{lecture ? "Fill capacity from " + (fillFrom || asOf) : "Usable study time"}</span>
                   <strong>{formatHours(capacity)}h</strong>
                 </div>
                 <div className="hours-figure">
@@ -900,6 +902,21 @@ export default function PhasePlanner({
                   <strong>{formatHours(targetSum(draft))}h</strong>
                 </div>
               </div>
+              {lecture && <div className="class-options">
+                <label className="academic-check">
+                  <input type="checkbox" checked={limitsWeeklyFill(draft)}
+                    onChange={event => {
+                      const checked = event.target.checked;
+                      update(phase => { phase.limitWeeklyFill = checked; });
+                    }} />
+                  Apply learning task limits to weekly Fill
+                </label>
+                <p className="card-desc">{limitsWeeklyFill(draft)
+                  ? `Daily limits: ${policy.studyMinutes} study minutes, ${policy.totalMinutes} academic minutes, ${policy.effortLimit} effort-minutes. Breaks: ${policy.recovery} min between half-hour blocks.`
+                  : "Use available half-hour blocks around classes, travel and calendar commitments. Learning task limits still apply to task suggestions."}
+                  {" "}Choose Suggest hours by priority to recalculate goals. Kept goals stay fixed.
+                </p>
+              </div>}
               <div className="edit-buttons">
                 <button
                   onClick={() => {

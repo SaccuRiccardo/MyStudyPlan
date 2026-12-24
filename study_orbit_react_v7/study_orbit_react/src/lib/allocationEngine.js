@@ -130,18 +130,25 @@ export function boundsErrors(phase, asOf, academicCalendar) {
 const windowMinutes = (windows) =>
   windows.reduce((total, { start, end }) => total + end - start, 0);
 
+export function weeklyFillCapacity(phase, asOf, academicCalendar) {
+  const input = datedPlanningInput(phase, academicCalendar, asOf);
+  const windows = planningWindows(input, asOf, { commitments: [], recurring: asOf === monday(asOf) });
+  return windows.reduce((units, w) => units + halfHourUnits(w.end - w.start), 0) / 2;
+}
+
 /**
  * Allocate weekly totals in half hours. Fixed sessions count towards their
  * subject's goal, and unavailable periods are excluded from the weekly budget.
  */
-export function allocateWeek(phase, asOf, { weights, academicCalendar } = {}) {
+export function allocateWeek(phase, asOf, { weights, academicCalendar, useFullWeek = false } = {}) {
+  const originalGoals = phase.targetHours;
   phase = datedPlanningInput(phase, academicCalendar, asOf);
   const dated = phase.datedWorkload;
   const errors = [];
   const windows = phase.availability?.windows || [];
   if (windows.some((window) => !validWindow(window)))
     errors.push("Correct invalid study or unavailable periods in Availability.");
-  const capacityUnits = errors.length ? 0 : halfHourUnits(windowMinutes(studyWindows(windows)));
+  const capacityUnits = errors.length ? 0 : useFullWeek ? weeklyFillCapacity(phase, asOf, academicCalendar) * 2 : halfHourUnits(windowMinutes(studyWindows(windows)));
   const capacity = capacityUnits / 2;
   const locks = phase.slots.filter(locked);
   const subjectIds = new Set(phase.subjects.map(({ id }) => id));
@@ -178,7 +185,7 @@ export function allocateWeek(phase, asOf, { weights, academicCalendar } = {}) {
     const min = Math.max(unitsNeeded(minutesOf(locks, id) + extra), minHours * 2);
     const max = maxHours == null ? capacityUnits : maxHours * 2;
     const manual = phase.manualTargets?.[id] === true;
-    const target = dated ? Math.max(min, Math.floor((phase.targetHours?.[id] || 0) * 2)) / 2
+    const target = useFullWeek ? originalGoals?.[id] : dated ? Math.max(min, Math.floor((phase.targetHours?.[id] || 0) * 2)) / 2
       : phase.targetHours?.[id];
 
     if (!limits.length && maxHours != null && min > max)
@@ -195,7 +202,7 @@ export function allocateWeek(phase, asOf, { weights, academicCalendar } = {}) {
   });
 
   const requiredUnits = rows.reduce((total, { units }) => total + units, 0);
-  const budget = dated && !(phase.academicType === "lecture" && !dated.normalGoal) ? Math.min(capacityUnits, Math.max(requiredUnits, Math.floor(dated.adjustedGoal * 2))) : capacityUnits;
+  const budget = !useFullWeek && dated && !(phase.academicType === "lecture" && !dated.normalGoal) ? Math.min(capacityUnits, Math.max(requiredUnits, Math.floor(dated.adjustedGoal * 2))) : capacityUnits;
   let remaining = budget - requiredUnits;
   if (remaining < 0)
     errors.push(`Locked time, required work, weekly minimums and manual goals exceed available study time by ${formatHours(-remaining / 2)}h. ${requiredUnits / 2}h committed against ${budget / 2}h available. Add study time or review these commitments: ${rows.filter(r => r.units > 0).map(r => phase.subjects.find(s => s.id === r.id).name + " " + r.units / 2 + "h").join(", ")}.`);

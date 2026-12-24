@@ -11,6 +11,9 @@ export const DEFAULT_PREFERENCE_WEIGHTS = Object.freeze({
   overhead: 0.6, short: 0.08, diversity: 0.12,
 });
 
+const lectureWeights = Object.freeze({ ...DEFAULT_PREFERENCE_WEIGHTS, short: 1 });
+export const defaultWeights = phase => phase.academicType === "lecture" && phase.lectures?.length ? lectureWeights : DEFAULT_PREFERENCE_WEIGHTS;
+
 const sum = values => values.reduce((total, x) => total + x, 0);
 const ratio = (x, total) => total ? x / total : 0;
 const position = s => [s.day, s.start, s.end, s.subjectId];
@@ -188,7 +191,7 @@ export function createScheduleEvaluator(input, asOf, options = {}) {
   const preferred = options.preferredDailySubjects ?? phase.preferredDailySubjects ?? 2;
   if (!Number.isInteger(preferred) || preferred < 1) throw new RangeError("Choose a positive daily subject count.");
   const weights = {};
-  for (const [name, fallback] of Object.entries(DEFAULT_PREFERENCE_WEIGHTS)) {
+  for (const [name, fallback] of Object.entries(defaultWeights(phase))) {
     const weight = options.preferenceWeights?.[name] ?? phase.preferenceWeights?.[name] ?? fallback;
     if (!Number.isFinite(weight) || weight < 0) throw new RangeError(`Invalid preference weight: ${name}`);
     weights[name] = weight;

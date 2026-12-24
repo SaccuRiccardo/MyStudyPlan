@@ -1,3 +1,4 @@
+import { limitsWeeklyFill } from "./learningPolicy.js";
 import { learningFillWindows } from "./learningCapacity.js";
 import { preserveSession } from "./studyBlocks.js";
 import { academicSessions, activityEffort, isClass, isLecture, withinPeriod } from "./lectures.js";
@@ -316,7 +317,7 @@ export function datedPlanningInput(phase, calendar, asOf, diagnostics) {
   const monday = mondayFor(parseDate(asOf));
   const schedule = createDatedSchedule(phase, calendar);
   const workload = weekWorkload(phase, calendar, monday, { schedule });
-  const limits = isLecture(phase) && phase.learningPolicy;
+  const limits = isLecture(phase) && limitsWeeklyFill(phase);
   if (!workload.affected && !limits) return phase;
   const dates = Array.from({ length: 7 }, (_, index) => shiftDate(monday, index));
   const slots = dates.flatMap(schedule.slotsOn).filter(slot => !slot.academic);
@@ -341,7 +342,7 @@ export function datedPlanningInput(phase, calendar, asOf, diagnostics) {
   const projects = tasks.filter(task => task.activity === "project");
   // An accepted learning task already uses part of a subject's weekly limits.
   // Weekly Fill can add only half hours. Round remaining upper bounds down.
-  const subjects = limits && tasks.length ? phase.subjects.map(subject => {
+  const subjects = isLecture(phase) && tasks.length ? phase.subjects.map(subject => {
     const minutes = tasks.filter(task => task.subjectId === subject.id)
       .reduce((sum, task) => sum + task.end - task.start, 0);
     if (!minutes) return subject;

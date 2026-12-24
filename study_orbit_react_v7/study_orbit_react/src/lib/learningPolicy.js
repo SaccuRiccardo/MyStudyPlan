@@ -70,3 +70,8 @@ export function practicePrompt(activity, mixed = false) {
     default: return "Pause to explain a key step from memory. Capture relationships and questions.";
   }
 }
+
+// Older drafts stored {} even when the user never configured daily limits.
+export const limitsWeeklyFill = phase => phase.limitWeeklyFill ??
+  ["studyMinutes", "totalMinutes", "effortLimit", "recovery"].some(key =>
+    Object.hasOwn(phase.learningPolicy || {}, key));

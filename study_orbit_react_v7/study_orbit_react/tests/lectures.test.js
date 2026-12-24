@@ -281,3 +281,29 @@ test("Italian holidays respect opt-in, per-holiday switches and rescheduled meet
   input.lectures[0].changes[0].date = tuesday;
   assert.equal(lectureOccurrences(input, calendar)[0].date, tuesday);
 });
+
+test("lecture Fill uses all 35 open hours and can replace a previous 9h suggestion", async () => {
+  const { suggestForAvailability, suggestTimetable } = await import("../src/lib/flexiblePlanner.js");
+  const { weeklyFillCapacity } = await import("../src/lib/allocationEngine.js");
+  const input = phase({
+    smartPlanning: true, learningPolicy: {}, subjects: [{ ...course, effort: 10 }],
+    targetHours: { s: 9 },
+    lectures: [monday, tuesday].map(date => ({ ...meeting, id: date, date,
+      weekly: false, start: 480, end: 720, before: 0, after: 0 })),
+    availability: { name: "Afternoons", windows: Array.from({ length: 5 }, (_, day) =>
+      ({ day, id: String(day), kind: "study", start: 780, end: 1200 })) },
+  });
+  assert.equal(weeklyFillCapacity(input, monday), 35);
+  const suggested = suggestForAvailability(input, monday);
+  assert.equal(suggested.targetHours.s, 35);
+  const filled = suggestTimetable(suggested, { asOf: monday });
+  assert.equal(filled.report.status, "complete");
+  assert.equal(filled.report.evaluation.subjects[0].scheduledMinutes, 35 * 60);
+  assert.ok(filled.phase.slots.every(row => row.start >= 780 && row.end <= 1200));
+  assert.ok(filled.phase.slots.every(row => row.end - row.start >= 90));
+  const limited = { ...input, limitWeeklyFill: true };
+  assert.equal(weeklyFillCapacity(limited, monday), 9);
+  assert.equal(suggestForAvailability(limited, monday).targetHours.s, 9);
+  assert.equal(suggestForAvailability({ ...input, manualTargets: { s: true } }, monday).targetHours.s, 9);
+  assert.equal(weeklyFillCapacity({ ...input, learningPolicy: { studyMinutes: 60 } }, monday), 3);
+});
