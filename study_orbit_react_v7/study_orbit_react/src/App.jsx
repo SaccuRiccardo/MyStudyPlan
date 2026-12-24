@@ -214,6 +214,10 @@ export default function App() {
     [position.mode, eventToken],
   );
   const todayKey = dateKey(now);
+  const saveCollection = useCallback((name, phases) => {
+    change(d => approveCollection(d, name, phases, uid()), ["phases"]);
+    setNotice("Collection saved. Select a phase to use it.");
+  }, [change]);
   const calendarToday = useMemo(() => parseDate(todayKey), [todayKey]);
   useEffect(() => {
     if (!data || wizard || backupsOpen || view !== "focus") return;
@@ -807,10 +811,8 @@ export default function App() {
               </>
             )}
             <div className="collection-wrap" hidden={view !== "focus"}>
-                <Collections dirty={collectionDirty} key={JSON.stringify([activePhase?.id, collectionRevision])} data={data} active={activePhase} onApprove={(name, phases) => {
-                  change(d => approveCollection(d, name, phases, uid()), ["phases"]);
-                  setNotice("Collection saved. Select a phase to use it.");
-                }} />
+              <Collections dirty={collectionDirty} key={JSON.stringify([activePhase?.id, collectionRevision])}
+                data={data} active={activePhase} today={todayKey} onApprove={saveCollection} />
             </div>
           </div>
           <aside className="workspace-audio" aria-label="Focus music">

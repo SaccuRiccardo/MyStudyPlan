@@ -8,7 +8,6 @@ import {
   Orbit,
   Sun,
   Moon,
-
   Monitor,
   Settings,
   CalendarDays,
@@ -124,6 +123,7 @@ export default function Sidebar({
         <button className="subtle-button full" onClick={onCreate}>
           <CirclePlus size={15} /> Create a phase
         </button>
+        {view === "focus" && <a className="collection-link" href="#collection-builder">Phase collections</a>}
       </div>
       <nav className="sidebar-nav" aria-label="Planning and settings">
         {[

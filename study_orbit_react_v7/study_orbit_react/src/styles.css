@@ -623,7 +623,7 @@ body:has(.dialog-backdrop) { overflow: hidden; }
 .calendar-day-heading small,.calendar-time-axis span,.calendar-session > span { font-size: 12px; }
 .calendar-due { display: block; color: var(--danger); margin-top: 6px; font-size: 12px; }
 .calendar-blocked { display: block; padding: 5px; background: repeating-linear-gradient(135deg,var(--raised) 0 4px,var(--card-muted) 4px 8px); color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
-.week-calendar-grid .calendar-blocked { position: absolute; inset-inline: 0; overflow: hidden; padding-block: 0; }
+.week-calendar-grid .calendar-blocked { position: absolute; z-index: 0; inset-inline: 0; overflow: hidden; padding-block: 0; }
 .calendar-session { gap: 2px; padding: 0 4px; border: 0; border-radius: 5px; box-shadow: inset 4px 0 var(--subject-color); padding-left: 8px; }
 .calendar-session strong { font-size: 13px; }
 .calendar-session small { font-size: 11px; }
@@ -645,3 +645,51 @@ body:has(.dialog-backdrop) { overflow: hidden; }
 .calendar-week-controls .date-controls { flex-wrap: wrap; }
 .calendar-week-controls .date-controls button:first-child { width: auto; }
 .toast { pointer-events: none; max-width: min(450px, calc(100vw - 44px)); }
+
+/* Review, compare and confirm */
+.recommendation-review { padding: 18px; overflow-wrap: anywhere; }
+.recommendation-review h2 { margin: 0; font-size: 19px; }
+.recommendation-review.resolved { display: flex; gap: 8px 18px; flex-wrap: wrap; align-items: center; padding-block: 12px; }
+.recommendation-review.resolved h2 { font-size: 15px; }
+.recommendation-review.resolved p { color: var(--muted); margin: 0; }
+.recommendation-review.resolved button { margin-left: auto; }
+.recommendation-review.pending { border-left: 4px solid var(--accent); }
+.recommendation-review summary,.planning-details summary { cursor: pointer; padding-block: 9px; font-weight: 700; color: var(--accent); }
+.recommendation-review .comparison { table-layout: fixed; font-variant-numeric: tabular-nums; }
+.comparison caption { text-align: left; padding-block: 10px; font-weight: bold; }
+.comparison thead { background: var(--card-muted); color: var(--muted); }
+.comparison tbody tr { border-bottom: 1px solid var(--line); }
+.comparison td strong { color: var(--accent); }
+.collections .phase-preview { border-inline-start: 3px solid var(--accent); padding-inline-start: 16px; }
+.phase-preview h3 { font-size: 16px; margin-bottom: 6px; }
+.phase-preview > strong { color: var(--accent); font-size: 13px; }
+.collections .collection-fields :is(input, select),.preference-grid input {
+  border-radius: var(--control-radius); border: 1px solid var(--field-border); background: var(--card); color: var(--text); padding: 9px; min-height: 40px;
+}
+.draft-note { color: var(--accent-dark); font-weight: 650; }
+.planner-dialog,.dialog { min-width: 0; }
+.planner-content { min-height: 0; overscroll-behavior: contain; }
+.planner-footer { flex-shrink: 0; max-height: 35dvh; overflow-y: auto; }
+.planner-error { font-size: 14px; }
+.planner-content input[aria-invalid="true"] { border-color: var(--danger); }
+.backup-entry button,.secondary-button.danger-button { color: var(--danger); }
+@media (max-width: 600px) {
+  .recommendation-review { padding: 12px; }
+  .recommendation-review .comparison :is(th,td) { padding: 8px 3px; font-size: 13px; }
+  .comparison small { display: block; }
+  .step-navigation button { gap: 0; }
+  .step-navigation button strong { position: absolute; clip-path: inset(50%); font-size: 12px; }
+  .planner-header h2 { font-size: 18px; }
+  .planner-footer { padding: 10px; }
+}
+@media (max-height: 500px) {
+  .planner-header,.planner-footer { padding: 5px 12px; }
+  .planner-header h2 { font-size: 16px; margin: 0; }
+  .step-navigation { padding: 0 8px 4px; }
+  .step-navigation button { padding: 3px; }
+  .planner-content { padding: 12px; }
+}
+.collection-link { text-align: center; padding: 8px; font-size: 13px; font-weight: 650; }
+#collection-builder { scroll-margin-block: 20px; }
+.week-calendar-grid .calendar-session { z-index: 1; }
+.calendar-session strong svg { vertical-align: middle; margin-right: 3px; }

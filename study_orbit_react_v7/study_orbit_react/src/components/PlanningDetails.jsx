@@ -95,7 +95,7 @@ export function StudyTime({ phase, result, from, phases, partial }) {
     <details>
       <summary>Daily workload and deadlines · {collection ? collection.from + " – " + collection.until : from}</summary>
       <p>Weekly template in minutes. Workload adds up estimated productive minutes multiplied by each subject’s effort rating. These estimates do not measure actual productivity.</p>
-      <div className="daily-scroll">
+      <div className="daily-scroll" tabIndex={0} role="region" aria-label="Daily workload table">
         <table><thead><tr>{["Day", "Nominal", "Productive", "Workload", "Subjects", "Switches"].map(h => <th key={h}>{h}</th>)}</tr></thead>
           <tbody>{result.days.map(d => <tr key={d.day}><th>{DAYS[d.day]}</th>
             <td>{d.scheduledMinutes}</td><td>{d.productiveMinutes}</td><td>{d.workload}</td>

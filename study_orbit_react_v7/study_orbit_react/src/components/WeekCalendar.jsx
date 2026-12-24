@@ -2,7 +2,7 @@ import { useNarrow } from "../hooks/useNarrow.js";
 import { occursInPhase } from "../lib/time.js";
 import CalendarNow from "./CalendarNow.jsx";
 import { memo, useState } from "react";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronLeft, ChevronRight, LockKeyhole } from "lucide-react";
 import { useClock } from "../hooks/useClock.js";
 import {
   DAYS, blockKey,
@@ -45,6 +45,8 @@ function WeekCalendar({ phase, today, progress, selectedDate, onSelectDate, onOp
   );
   const unavailable = calendarSegments((phase.availability?.windows ?? [])
     .filter(window => window.kind === "unavailable"));
+  const entries = [...segments, ...unavailable.map(segment => ({ ...segment, blocked: true }))]
+    .sort((a, b) => a.start - b.start);
   const events = milestones(phase);
   const { start, end } = visibleRange([...segments, ...unavailable]);
   const percent = minutes => minutes * 100 / (end - start) + "%";
@@ -107,8 +109,7 @@ function WeekCalendar({ phase, today, progress, selectedDate, onSelectDate, onOp
           {days.map((day, index) => {
             const key = dateKey(day);
             const due = events.filter(event => event.date === key);
-            const sessions = segments.filter(segment => segment.day === index);
-            const blocked = unavailable.filter(segment => segment.day === index);
+            const dayEntries = entries.filter(segment => segment.day === index);
             return (
               <div className="calendar-day" key={key}>
                 <button type="button" className={`calendar-day-heading ${key === selectedDate ? "selected" : ""}`}
@@ -121,19 +122,20 @@ function WeekCalendar({ phase, today, progress, selectedDate, onSelectDate, onOp
                 </button>
                 <div className="calendar-day-column" role="group" aria-label={displayDate(day)}
                   style={{ gridColumn: index + 2, gridRow: 2 }}>
-                  {blocked.map(({ start: from, end: until, slot }) =>
-                    <span key={slot.id} className="calendar-blocked"
-                      style={{ top: percent(from - start), height: percent(until - from) }}>
-                      Unavailable {clock(from)}–{clock(until)} {slot.label}
-                    </span>)}
-                  {sessions.map(segment => {
+                  {dayEntries.map(segment => {
                     const { slot } = segment;
+                    const time = clock(segment.start) + "–" + clock(segment.end);
+                    const length = segment.end - segment.start;
+                    const bounds = { top: percent(segment.start - start), height: percent(length) };
+                    if (segment.blocked) return (
+                      <span key={`blocked-${slot.id}`} className="calendar-blocked" style={bounds}>
+                        Unavailable {time} {slot.label}
+                      </span>
+                    );
                     const date = calendarStudyDate(segment, selected);
                     const done = progress[blockKey(phase.id, parseDate(date), slot.id)]?.done;
                     const locked = slot.fixed || slot.protected;
                     const name = slot.title || subjectName(phase, slot.subjectId);
-                    const time = clock(segment.start) + "–" + clock(segment.end);
-                    const length = segment.end - segment.start;
                     const status = [done && "Completed", locked && "Locked", segment.continued && "Continued"].filter(Boolean).join(" · ");
                     return (
                       <button type="button" key={slot.id}
@@ -141,17 +143,17 @@ function WeekCalendar({ phase, today, progress, selectedDate, onSelectDate, onOp
                         title={`${time} ${name} ${status} · Open study diary`}
                         onClick={() => onOpenSession?.(slot.subjectId, { phaseId: phase.id, date, slotId: slot.id })}
                         style={{
-                          top: percent(segment.start - start), height: percent(length),
+                          ...bounds,
                           "--subject-color": subjectOf(phase, slot.subjectId)?.color || "#607486",
                         }}>
-                        <strong>{done && "✓ "}{locked && "🔒 "}{name}</strong>
+                        <strong>{done && "✓ "}{locked && <LockKeyhole size={12} aria-hidden="true" />}{name}</strong>
                         <span>{time}</span>
                         {status && <small>{status}</small>}
                         <span className="sr-only">Open study diary</span>
                       </button>
                     );
                   })}
-                  {!sessions.length && <span className="calendar-free">No sessions</span>}
+                  {!dayEntries.some(entry => !entry.blocked) && <span className="calendar-free">No sessions</span>}
                 </div>
               </div>
             );

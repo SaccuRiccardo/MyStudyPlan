@@ -58,6 +58,15 @@ with tempfile.TemporaryDirectory() as root, ExitStack() as cleanup:
     click("Create a phase")
     assert page.locator(".step-heading h3:focus").count() == 1
     assert page.locator(".app-shell").evaluate("el => el.inert")
+    for width, height in [(320, 640), (844, 390)]:
+        page.set_viewport_size({"width": width, "height": height})
+        fits()
+        assert page.get_by_role("button", name="Continue", exact=True).evaluate("""button => {
+            const footer = button.closest('.planner-footer').getBoundingClientRect();
+            const rect = button.getBoundingClientRect();
+            return rect.top >= footer.top && rect.bottom <= Math.min(innerHeight, footer.bottom);
+        }""")
+    page.set_viewport_size({"width": 1280, "height": 800})
     click("Start with 3 + 2 + 2")
     click("Continue")
     for subject in ("Algebra", "History"):

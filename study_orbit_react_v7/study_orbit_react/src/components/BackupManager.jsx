@@ -176,7 +176,7 @@ export default function BackupManager({
         </div>
         <div className="backup-list">
           {loading ? (
-            <p>Loading...</p>
+            <p role="status">Loading snapshots…</p>
           ) : !list.length ? (
             <div className="empty-small">
               <FolderOpen size={22} />
@@ -194,7 +194,7 @@ export default function BackupManager({
                   <strong>{item.name}</strong>
                   <small>{new Date(item.createdAt).toLocaleString()}</small>
                 </div>
-                <button disabled={busy} onClick={() => restore(item.name)}>
+                <button disabled={busy} aria-label={`Restore ${item.name}`} onClick={() => restore(item.name)}>
                   <RotateCcw size={15} /> Restore
                 </button>
               </div>

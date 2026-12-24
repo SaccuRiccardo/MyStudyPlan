@@ -1,5 +1,5 @@
 import { Preferences, TemplateDetails } from "./PlanningDetails.jsx";
-import { useState, useRef, useEffect } from "react";
+import { memo, useState, useRef, useEffect } from "react";
 import { addDays, generate, propose } from "../lib/collections.js";
 import { dateKey, mondayFor, parseDate, DAYS, formatSlotTime } from "../lib/time.js";
 import { starterWindows } from "../lib/availability.js";
@@ -33,13 +33,12 @@ function Capacity({ value, presets, set }) {
   );
 }
 
-export default function Collections({ data, active, dirty, onApprove }) {
+function Collections({ data, active, dirty, onApprove, today }) {
   const byId = new Map(
     data.phases.flatMap((p) => p.subjects).map((s) => [s.id, s]),
   );
   for (const s of active?.subjects || []) byId.set(s.id, s);
   const library = data.subjects.map((s) => byId.get(s.id) || s);
-  const today = dateKey(new Date());
   const [config, set] = useState(() => {
     const {
       preferredDailySubjects = 2,
@@ -102,7 +101,7 @@ export default function Collections({ data, active, dirty, onApprove }) {
   }
   return (
     <details className="panel collections">
-      <summary>Plan a phase collection</summary>
+      <summary id="collection-builder">Plan a phase collection</summary>
       <p>
         Start from your subjects and weekly preferences. Existing sessions and locks stay in their original phase. Block any recurring commitments in availability before generating.
       </p>
@@ -244,6 +243,7 @@ export default function Collections({ data, active, dirty, onApprove }) {
             {config.name} · {draft.rows.length} proposed phases
           </h3>
           <p>
+            Priorities compare the previous phase with this one. Approval saves the collection without switching your active phase.
             Move a start date to resize adjacent phases. Removing a phase
             extends its neighbour. Exam, deadline and availability boundaries
             are fixed. Change these in the configuration.
@@ -259,7 +259,9 @@ export default function Collections({ data, active, dirty, onApprove }) {
           {draft.phases.map((p, i) => {
             const { from, until, reason, weights, totals, warnings } = p.period;
             return (
-              <article key={from}>
+              <article key={from} className="phase-preview">
+                <h3>Phase {i + 1} · {from} – {until}</h3>
+                <strong>{until < today ? "Past dates" : from > today ? "Upcoming" : "Includes today"} · Preview only</strong>
                 <div className="collection-fields">
                   <label>
                     Phase name
@@ -287,7 +289,8 @@ export default function Collections({ data, active, dirty, onApprove }) {
                 <p>{reason}</p>
                 {p.subjects.map((s) => (
                   <p key={s.id}>
-                    <b>{s.name}</b> · Priority {weights[s.id].toFixed(2)} ·{" "}
+                    <b>{s.name}</b> · Priority {draft.phases[i-1]?.period.weights[s.id] != null &&
+                      `${draft.phases[i-1].period.weights[s.id].toFixed(2)} → `}{weights[s.id].toFixed(2)} ·{" "}
                     {p.targetHours[s.id] ?? 0}h goal{" "}
                     {addDays(from, 6) > until ? "for these days" : "per week"} ·{" "}
                     {totals[s.id]}h scheduled in phase
@@ -382,3 +385,5 @@ export default function Collections({ data, active, dirty, onApprove }) {
     </details>
   );
 }
+
+export default memo(Collections);

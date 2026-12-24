@@ -6,7 +6,7 @@ import {
 } from "../lib/manualTimetable.js";
 import { roundHalfHours, isHalfHourGoal } from "../lib/halfHours.js";
 import { boundsErrors, weeklyLimitErrors } from "../lib/allocationEngine.js";
-import { preserveSession } from "../lib/studyBlocks.js";
+import { isGeneratedSession, preserveSession } from "../lib/studyBlocks.js";
 import AvailabilityEditor from "./AvailabilityEditor.jsx";
 import { Preferences, TemplateDetails } from "./PlanningDetails.jsx";
 import PriorityEditor from "./PriorityEditor.jsx";
@@ -148,6 +148,8 @@ export default function PhasePlanner({
   const [subjectText, setSubjectText] = useState("");
   const [presetNotice, setPresetNotice] = useState("");
   const [error, setError] = useState("");
+  const [suggestedHours, setSuggestedHours] = useState(() =>
+    mode === "recommendation" ? draft.targetHours : {});
   const [fillNotice, setFillNotice] = useState("");
   const [filling, setFilling] = useState(false);
   const asOf = dateKey(new Date());
@@ -775,6 +777,8 @@ export default function PhasePlanner({
                       return setError(suggested.allocationErrors.join(" "));
                     setFillNotice("");
                     setDraft(suggested);
+                    setSuggestedHours(Object.fromEntries(Object.entries(suggested.targetHours)
+                      .filter(([id]) => !draft.manualTargets[id])));
                     setFillNotice("Weekly goals updated. Review the hours below, then fill your timetable.");
                     setError("");
                   }}
@@ -803,12 +807,14 @@ export default function PhasePlanner({
                     <strong>
                       {s.name}
                       <small>{effortLabel(s)}</small>
+                      <small>{draft.manualTargets[s.id] ? "Manual · kept" : suggestedHours[s.id] === draft.targetHours[s.id] ? "Suggested hours" : "Adjustable hours"}</small>
                     </strong>
                     <input
                       type="number"
                       min="0"
                       max="168"
                       step="0.5"
+                      aria-invalid={!isHalfHourGoal(draft.targetHours[s.id])}
                       aria-label={`${s.name} weekly hours`}
                       value={draft.targetHours[s.id] ?? 0}
                       onChange={(e) =>
@@ -825,10 +831,13 @@ export default function PhasePlanner({
                         })
                       }
                     />
+                    {!isHalfHourGoal(draft.targetHours[s.id]) && (
+                      <span role="status">Rounds to {roundHalfHours(draft.targetHours[s.id])}h when you leave this field.</span>
+                    )}
                     <label className="keep-weekly-goal">
                       <input
                         type="checkbox"
-                        aria-label={`Keep ${s.name} goal when suggesting hours`}
+                        aria-label={`Keep goal for ${s.name} when suggesting hours`}
                         checked={draft.manualTargets[s.id] === true}
                         onChange={(e) => update((d) => {
                           d.manualTargets[s.id] = e.target.checked;
@@ -942,9 +951,11 @@ export default function PhasePlanner({
                         className={`slot-editor ${slot.protected || slot.fixed ? "protected" : ""}`}
                       >
                         <label>
-                          Subject
+                          Subject {slot.subjectId && <small aria-hidden="true">{slot.fixed || slot.protected ? "· Locked" :
+                            isGeneratedSession(slot) ? "· Generated" : "· Manual"}</small>}
                           <select
-                            aria-label={`${day} ${formatSlotTime(slot.start)} subject`}
+                            aria-label={`Subject · ${slot.fixed || slot.protected ? "Locked" : !slot.subjectId ? "Free" :
+                              isGeneratedSession(slot) ? "Generated" : "Manual"} · ${day} ${formatSlotTime(slot.start)}`}
                             disabled={!!(slot.protected || slot.fixed)}
                             value={slot.subjectId}
                             onChange={(e) =>
@@ -972,7 +983,7 @@ export default function PhasePlanner({
                               <span className="time-controls">
                                 <input
                                   type="time"
-                                  aria-label={`${day} ${formatSlotTime(slot.start)} ${field}`}
+                                  aria-label={`${field === "start" ? "Starts" : "Ends"} · ${day} ${formatSlotTime(slot.start)}`}
                                   disabled={!!(slot.protected || slot.fixed)}
                                   value={parts.time}
                                   onChange={(e) =>
@@ -985,7 +996,7 @@ export default function PhasePlanner({
                                   }
                                 />
                                 <select
-                                  aria-label={`${day} ${field} day offset`}
+                                  aria-label={`${field === "start" ? "Starts" : "Ends"} · ${day} ${formatSlotTime(slot.start)} day offset`}
                                   disabled={!!(slot.protected || slot.fixed)}
                                   value={parts.offset}
                                   onChange={(e) =>
@@ -1098,6 +1109,7 @@ export default function PhasePlanner({
                   <strong>{draft.subjects.length}</strong>
                 </div>
               </div>
+              <p className="draft-note">Review this draft before saving. Save phase makes it active.</p>
               <TemplateDetails phases={phases} phase={assigned} from={fillFrom} />
               <div className="review-columns">
                 <div>
@@ -1127,7 +1139,7 @@ export default function PhasePlanner({
                           <span key={s.id}>
                             {formatSlotTime(s.start)}–{formatSlotTime(s.end)} ·{" "}
                             {s.title || subjectName(draft, s.subjectId)}
-                            {s.fixed ? " · Fixed" : ""}
+                            {s.fixed || s.protected ? " · Locked" : isGeneratedSession(s) ? " · Generated" : " · Manual"}
                           </span>
                         ))}
                       {!assigned.slots.some((s) => s.day === di) && (

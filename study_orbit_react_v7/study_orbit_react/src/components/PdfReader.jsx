@@ -195,13 +195,13 @@ export default function PdfReader({ url, positionKey, active, name, compact = fa
         <button type="button" className="secondary-button" aria-label="Next PDF search match" title="Next match (Enter)" disabled={!ready || !query || !findResult.total} onClick={() => search(query, true)}><ChevronDown size={14} /></button>
       </div>
     </div>;
-  return <div className="pdf-reader" aria-label={`PDF slides: ${name}`}>
+  return <div className="pdf-reader" role="region" aria-label={`PDF slides: ${name}`}>
     {compact && controlsTarget ? createPortal(<div className="pdf-toolbar-menu">
       <button type="button" className="secondary-button" aria-label="PDF controls" title="Page, zoom and search controls" aria-expanded={controlsOpen} onClick={() => setControlsOpen(open => !open)}><SlidersHorizontal size={15} /><span>{page} / {loaded?.pdf.numPages || "…"}</span></button>
       {controls}
     </div>, controlsTarget) : controls}
     <div className="pdf-canvas-area">
-      <div ref={container} className="pdf-scroll-container" tabIndex={0} aria-label="PDF pages" data-ready={ready}>
+      <div ref={container} className="pdf-scroll-container" role="region" tabIndex={0} aria-label="PDF pages" data-ready={ready}>
         <div ref={pages} className="pdfViewer" />
       </div>
       {(!ready || error) && active && <div className="pdf-loading" role={error ? "alert" : "status"}>{error || "Opening your PDF at the saved reading position…"}</div>}
