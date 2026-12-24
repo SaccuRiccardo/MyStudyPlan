@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { calendarSegments, calendarRange, calendarStudyDate, milestones } from "../src/lib/weekCalendar.js";
+import { calendarSegments, calendarRange, calendarStudyDate, visibleRange, milestones } from "../src/lib/weekCalendar.js";
 test("calendar shows full weeks and splits overnight sessions on their civil days", () => {
   const slots = [
     { id: "mon", day: 0, start: 1380, end: 1530 },
@@ -91,4 +91,11 @@ test("milestones order open work and exams by date without completed or cancelle
   const phase = { subjects: [{ name: "Math", examDate: "2027-03-10", deadlines:
     ["completed", "open", "cancelled"].map(status => ({ name: status, date: "2027-02-01", status })) }] };
   assert.deepEqual(milestones(phase).map(item => item.label), ["Math · open", "Math exam"]);
+});
+
+test("visible grid keeps default hours but includes every minute across midnight", () => {
+  assert.deepEqual(visibleRange([]), calendarRange());
+  const slots = [{ day: 6, start: 1365, end: 1455 }];
+  assert.deepEqual(visibleRange(calendarSegments(slots)), { start: 0, end: 1440 });
+  assert.deepEqual(visibleRange([{ start: 353, end: 1360 }]), { start: 300, end: 1380 });
 });

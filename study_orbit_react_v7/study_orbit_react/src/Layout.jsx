@@ -1,4 +1,5 @@
-import { useLayoutEffect, useRef, useSyncExternalStore } from "react";
+import { useLayoutEffect, useRef } from "react";
+import { useNarrow } from "./hooks/useNarrow.js";
 import { Save, ArchiveRestore } from "lucide-react";
 import Sidebar from "./components/Sidebar.jsx";
 
@@ -6,11 +7,6 @@ const views = {
   focus: "Focus", pomodoro: "Pomodoro", subjects: "Subjects", slides: "Slides",
   diary: "Study diary", settings: "Settings", presets: "Weekly presets", tools: "Tools Library",
 };
-const mobile = window.matchMedia("(max-width: 850px)");
-function subscribe(callback) {
-  mobile.addEventListener("change", callback);
-  return () => mobile.removeEventListener("change", callback);
-}
 
 /** @brief Provide the persistent application shell and save-status feedback. */
 export default function Layout({
@@ -31,7 +27,7 @@ export default function Layout({
   saving,
   children,
 }) {
-  const narrow = useSyncExternalStore(subscribe, () => mobile.matches);
+  const narrow = useNarrow();
   const title = useRef(null);
   const previous = useRef(view);
   useLayoutEffect(() => {

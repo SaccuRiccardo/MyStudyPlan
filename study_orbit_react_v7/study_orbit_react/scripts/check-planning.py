@@ -56,6 +56,8 @@ with tempfile.TemporaryDirectory() as root, ExitStack() as cleanup:
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
 
     click("Create a phase")
+    assert page.locator(".step-heading h3:focus").count() == 1
+    assert page.locator(".app-shell").evaluate("el => el.inert")
     click("Start with 3 + 2 + 2")
     click("Continue")
     for subject in ("Algebra", "History"):
@@ -87,6 +89,34 @@ with tempfile.TemporaryDirectory() as root, ExitStack() as cleanup:
     fill("Phase name", "Spring")
     click("Save phase")
     saved()
+
+    # The mobile agenda and desktop grid represent the same dated occurrences.
+    calendar = page.locator("#timetable")
+    cells = calendar.locator(".calendar-session")
+    count = cells.count()
+    assert count > 0
+    assert calendar.locator('[aria-current="date"]').count() == 1
+    assert "Quiz" in calendar.inner_text()
+    assert cells.first.evaluate("""button => {
+        const [start,end] = button.querySelector('span').textContent.split('–')
+          .map(clock => clock.split(':').reduce((hours, minutes) => 60*hours + Number(minutes), 0));
+        return Math.abs(button.getBoundingClientRect().height - (end-start)*0.8) < 1;
+    }""")
+    page.set_viewport_size({"width": 320, "height": 640})
+    page.locator(".week-agenda").wait_for()
+    fits()
+    assert cells.count() == count
+    click("Show grid")
+    click("Show agenda")
+    page.set_viewport_size({"width": 1280, "height": 800})
+    page.locator(".week-calendar-grid").wait_for()
+    page.get_by_role("button", name="Backups", exact=True).focus()
+    page.keyboard.press("Enter")
+    page.locator(".backup-dialog").wait_for()
+    page.keyboard.press("Shift+Tab")
+    assert page.locator(".backup-dialog :focus").count() == 1
+    page.keyboard.press("Escape")
+    assert page.locator(".header-actions button:focus").inner_text() == "Backups"
 
     # Simulate the approach of an exam without modifying accepted goals.
     page.clock.set_fixed_time("2027-01-05T01:00:00Z")

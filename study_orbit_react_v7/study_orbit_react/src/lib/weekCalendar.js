@@ -63,3 +63,13 @@ export function milestones(phase) {
       .map(d => ({ date: d.date, label: subject.name + " · " + d.name })),
   ]).sort((a, b) => a.date.localeCompare(b.date));
 }
+
+/** Extend the standard grid to whole hours when a civil-day segment falls outside it. */
+export function visibleRange(segments) {
+  const range = calendarRange();
+  for (const { start, end } of segments) {
+    range.start = Math.min(range.start, Math.floor(start / 60) * 60);
+    range.end = Math.max(range.end, Math.ceil(end / 60) * 60);
+  }
+  return range;
+}

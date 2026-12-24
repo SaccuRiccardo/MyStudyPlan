@@ -613,3 +613,35 @@ body:has(.dialog-backdrop) { overflow: hidden; }
   .header-actions .save-indicator { padding-right: 0; }
   .header-actions { gap: 5px; }
 }
+
+/* Civil-day timetable and compact agenda share the same session controls. */
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.week-calendar-grid .calendar-day { display: contents; }
+.calendar-day-heading { overflow-wrap: anywhere; min-height: 44px; }
+.calendar-day-heading[aria-current] { box-shadow: inset 0 3px var(--accent); }
+.calendar-day-heading.selected { text-decoration: underline; text-underline-offset: 3px; }
+.calendar-day-heading small,.calendar-time-axis span,.calendar-session > span { font-size: 12px; }
+.calendar-due { display: block; color: var(--danger); margin-top: 6px; font-size: 12px; }
+.calendar-blocked { display: block; padding: 5px; background: repeating-linear-gradient(135deg,var(--raised) 0 4px,var(--card-muted) 4px 8px); color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+.week-calendar-grid .calendar-blocked { position: absolute; inset-inline: 0; overflow: hidden; padding-block: 0; }
+.calendar-session { gap: 2px; padding: 0 4px; border: 0; border-radius: 5px; box-shadow: inset 4px 0 var(--subject-color); padding-left: 8px; }
+.calendar-session strong { font-size: 13px; }
+.calendar-session small { font-size: 11px; }
+.calendar-session.done { background: var(--card-muted); }
+.calendar-session.done strong { text-decoration: line-through; }
+.week-calendar-grid .calendar-session:not(.short) strong { margin-top: 4px; }
+.week-calendar-grid .calendar-session.short strong { max-width: 100%; text-overflow: ellipsis; white-space: nowrap; overflow: hidden; flex: none; }
+.calendar-day-heading:hover,.calendar-session:hover { box-shadow: inset 0 0 0 2px var(--accent); }
+.week-agenda .calendar-day-heading { width: 100%; text-align: left; padding: 10px; }
+.week-agenda .calendar-day-heading small { display: inline; margin-left: 8px; }
+.week-agenda .calendar-day-column { height: auto; display: grid; gap: 6px; padding-block: 6px 12px; background: none; border: none; }
+.week-agenda :is(.calendar-session,.calendar-blocked) { position: static; height: auto !important; min-height: 44px; padding: 10px 12px; }
+.week-agenda .calendar-free { padding: 4px; text-align: left; }
+.week-calendar-scroll { max-height: 80dvh; }
+.calendar-time-axis,.calendar-corner { position: sticky; left: 0; background: var(--card); z-index: 5; }
+.week-calendar-grid :is(.calendar-day-heading,.calendar-corner) { position: sticky; top: 0; z-index: 6; }
+.week-calendar-grid .calendar-corner { z-index: 7; }
+.week-calendar-grid .calendar-session { scroll-margin-top: 110px; scroll-margin-left: 60px; }
+.calendar-week-controls .date-controls { flex-wrap: wrap; }
+.calendar-week-controls .date-controls button:first-child { width: auto; }
+.toast { pointer-events: none; max-width: min(450px, calc(100vw - 44px)); }

@@ -779,7 +779,7 @@ export default function App() {
                       <summary>Weekly time and workload · week of {allocationWeek}</summary>
                       <TemplateDetails weekOnly phases={data.phases} phase={activePhase} from={allocationWeek} />
                     </details>}
-                    <WeekCalendar phase={activePhase} selectedDate={selectedDate} onSelectDate={selectDate} onOpenSession={openDiary} />
+                    <WeekCalendar phase={activePhase} today={todayKey} progress={data.blocks} selectedDate={selectedDate} onSelectDate={selectDate} onOpenSession={openDiary} />
                     <div className="content-grid">
                       <WeeklySchedule
                         phase={activePhase}

@@ -1,10 +1,8 @@
-import { useClock } from "../hooks/useClock.js";
 import { calendarNow } from "../lib/weekCalendar.js";
 import { DAYS } from "../lib/time.js";
 
 /** Only the clock overlay refreshes each second; the timetable stays mounted. */
-export default function CalendarNow({ start, end }) {
-  const now = useClock();
+export default function CalendarNow({ start, end, now }) {
   const marker = calendarNow(now, start, end);
   const label = `Current local time: ${DAYS[marker.day]} ${marker.time}${marker.outside ? `, ${marker.outside.toLowerCase()}` : ""}`;
   return (
