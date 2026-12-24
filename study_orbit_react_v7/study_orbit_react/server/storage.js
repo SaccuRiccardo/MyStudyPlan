@@ -1,3 +1,4 @@
+import { calendarError } from "../src/lib/academicCalendar.js";
 import { toolsError } from "../src/lib/tools.js";
 import { daysBetween, priorityErrors } from "../src/lib/priorityEngine.js";
 import { soundSettingsError } from "../src/lib/sessionSounds.js";
@@ -66,6 +67,8 @@ export function validateState(candidate) {
   const invalid = (message) => {
     throw Object.assign(new Error(message), { statusCode: 400 });
   };
+  const calendarIssue = calendarError(candidate.academicCalendar);
+  if (calendarIssue) invalid(calendarIssue);
   const toolError = toolsError(candidate.tools);
   if (toolError) invalid(toolError);
   if (candidate.journal !== undefined) {

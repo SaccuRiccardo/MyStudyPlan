@@ -73,3 +73,14 @@ export function visibleRange(segments) {
   }
   return range;
 }
+
+/** Use each occurrence's actual week, including a previous Sunday's overnight block. */
+export function datedCalendarSegments(schedule, weekDate) {
+  const monday = mondayFor(weekDate);
+  return Array.from({ length: 8 }, (_, offset) => offset - 1).flatMap((offset) => {
+    const base = shiftDate(monday, offset);
+    return calendarSegments(schedule.slotsOn(base))
+      .filter((segment) => offset + segment.dayOffset >= 0 && offset + segment.dayOffset < 7)
+      .map((segment) => ({ ...segment, date: dateKey(base) }));
+  });
+}

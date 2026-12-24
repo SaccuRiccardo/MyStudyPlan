@@ -1,5 +1,4 @@
 import { useNarrow } from "../hooks/useNarrow.js";
-import { occursInPhase } from "../lib/time.js";
 import CalendarNow from "./CalendarNow.jsx";
 import { memo, useState } from "react";
 import { ChevronLeft, ChevronRight, LockKeyhole } from "lucide-react";
@@ -13,11 +12,10 @@ import {
   parseDate,
   shiftDate,
 } from "../lib/time.js";
-import { subjectOf, subjectName, scheduledHours } from "../lib/planner.js";
+import { subjectOf, subjectName } from "../lib/planner.js";
 import {
-  calendarSegments,
+  calendarSegments, datedCalendarSegments,
   visibleRange, milestones,
-  calendarStudyDate,
 } from "../lib/weekCalendar.js";
 
 const clock = (minutes) =>
@@ -32,17 +30,14 @@ function CurrentWeekMarker({ weekStart, start, end }) {
 }
 
 /** Browse dated occurrences of the recurring plan and open each session's study diary. */
-function WeekCalendar({ phase, today, progress, selectedDate, onSelectDate, onOpenSession }) {
+function WeekCalendar({ phase, today, progress, selectedDate, onSelectDate, onOpenSession, schedule, workload, onRest }) {
   const narrow = useNarrow();
   const [preference, setPreference] = useState({});
   const agenda = preference[narrow] ?? narrow;
   const selected = parseDate(selectedDate || dateKey(new Date()));
   const monday = mondayFor(selected);
   const days = Array.from({ length: 7 }, (_, i) => shiftDate(monday, i));
-  const slots = phase.slots.filter(s => occursInPhase(phase, days[s.day], s));
-  const segments = calendarSegments(phase.slots).filter(segment =>
-    occursInPhase(phase, shiftDate(monday, segment.day - segment.dayOffset), segment.slot),
-  );
+  const segments = datedCalendarSegments(schedule, selected);
   const unavailable = calendarSegments((phase.availability?.windows ?? [])
     .filter(window => window.kind === "unavailable"));
   const entries = [...segments, ...unavailable.map(segment => ({ ...segment, blocked: true }))]
@@ -63,7 +58,7 @@ function WeekCalendar({ phase, today, progress, selectedDate, onSelectDate, onOp
           <h2 id="weekCalendarTitle">Your week at a glance</h2>
         </div>
         <span className="hours-bubble">
-          {formatHours(scheduledHours({ slots }))}h
+          {formatHours(workload.plannedHours)}h
         </span>
       </div>
       <div className="calendar-week-controls">
@@ -95,7 +90,8 @@ function WeekCalendar({ phase, today, progress, selectedDate, onSelectDate, onOp
         Select a session to open its diary. Select a day to update the daily schedule below.
         {!agenda && " Use the agenda for full details of short sessions."}
       </p>
-      {!segments.length && <p className="empty-small">No sessions this week. Choose another week or edit the phase.</p>}
+      <button className="secondary-button" onClick={() => onRest(dateKey(selected))}>Add rest day for {dateKey(selected)}</button>
+      {!segments.length && <p className="empty-small">No study sessions on the calendar this week.</p>}
       <div className={agenda ? "week-agenda" : "week-calendar-scroll"}
         tabIndex={agenda ? undefined : 0} role="region" aria-label="Weekly timetable">
         <div className={agenda ? "agenda-days" : "week-calendar-grid"}
@@ -118,6 +114,7 @@ function WeekCalendar({ phase, today, progress, selectedDate, onSelectDate, onOp
                   aria-pressed={key === selectedDate} onClick={() => onSelectDate?.(key)}>
                   {key === today && "Today · "}{DAYS[index]}
                   <small>{day.toLocaleDateString("en-GB", { day: "numeric", month: "short" })}</small>
+                  {schedule.day(day).events.map(event => <span className="calendar-due calendar-event-name" key={event.id} title={event.title}>{event.title}</span>)}
                   {due.map((event, i) => <span className="calendar-due" key={i}>Due · {event.label}</span>)}
                 </button>
                 <div className="calendar-day-column" role="group" aria-label={displayDate(day)}
@@ -132,16 +129,16 @@ function WeekCalendar({ phase, today, progress, selectedDate, onSelectDate, onOp
                         Unavailable {time} {slot.label}
                       </span>
                     );
-                    const date = calendarStudyDate(segment, selected);
+                    const date = segment.date;
                     const done = progress[blockKey(phase.id, parseDate(date), slot.id)]?.done;
                     const locked = slot.fixed || slot.protected;
                     const name = slot.title || subjectName(phase, slot.subjectId);
-                    const status = [done && "Completed", locked && "Locked", segment.continued && "Continued"].filter(Boolean).join(" · ");
+                    const status = [done && "Completed", locked && "Locked", slot.calendarConflict && "Calendar conflict", segment.continued && "Continued"].filter(Boolean).join(" · ");
                     return (
-                      <button type="button" key={slot.id}
-                        className={`calendar-session ${done ? "done" : ""} ${length < 65 ? "short" : ""}`}
+                      <button type="button" key={`${date}-${slot.id}`}
+                        className={`calendar-session ${done ? "done" : ""} ${slot.calendarConflict ? "calendar-session-conflict" : ""} ${length < 65 ? "short" : ""}`}
                         title={`${time} ${name} ${status} · Open study diary`}
-                        onClick={() => onOpenSession?.(slot.subjectId, { phaseId: phase.id, date, slotId: slot.id })}
+                        onClick={() => onOpenSession?.(slot.subjectId, { phaseId: phase.id, date, slotId: slot.id, start: slot.start, end: slot.end })}
                         style={{
                           ...bounds,
                           "--subject-color": subjectOf(phase, slot.subjectId)?.color || "#607486",
@@ -162,7 +159,7 @@ function WeekCalendar({ phase, today, progress, selectedDate, onSelectDate, onOp
         </div>
       </div>
       <div className="calendar-legend">
-        {phase.subjects.filter((subject) => slots.some((slot) => slot.subjectId === subject.id)).map((subject) => (
+        {phase.subjects.filter((subject) => segments.some(({ slot }) => slot.subjectId === subject.id)).map((subject) => (
           <span key={subject.id}>
             <i style={{ background: subject.color }} />{subject.name}
           </span>

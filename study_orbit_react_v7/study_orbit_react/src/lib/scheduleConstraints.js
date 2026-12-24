@@ -8,11 +8,13 @@ export const locked = s => s.fixed || s.protected;
 const startOf = s => s.day * 1440 + s.start;
 const endOf = s => s.day * 1440 + s.end;
 // studyWindows may split long continuous periods into adjacent 12-hour rows.
-function covers(windows, slot) {
-  let cursor = slot.start;
+function covers(windows, slot, dated) {
+  let cursor = dated ? startOf(slot) : slot.start;
+  const end = dated ? endOf(slot) : slot.end;
   for (const w of windows) {
-    if (w.day === slot.day && w.start <= cursor) cursor = Math.max(cursor, w.end);
-    if (cursor >= slot.end) return true;
+    if (dated && startOf(w) <= cursor) cursor = Math.max(cursor, endOf(w));
+    if (!dated && w.day === slot.day && w.start <= cursor) cursor = Math.max(cursor, w.end);
+    if (cursor >= end) return true;
   }
   return false;
 }
@@ -34,12 +36,13 @@ export function scheduleConstraints(phase, asOf, from, recurring) {
   const valid = windows.filter(validWindow);
   const available = studyWindows(valid);
   // No speculative recovery buffers. The current generator permits touching blocks.
+  const dated = Boolean(phase.datedWorkload);
   const open = planningWindows({ ...phase, availability: { windows: valid }, slots: [] }, asOf, { recurring });
   const capacity = Array(7).fill(0);
   for (const w of open)
     if (w.end - w.start >= HALF_HOUR_MINUTES) capacity[w.day] += w.end - w.start;
   for (const s of [...locks, ...priorManual])
-    if (endOf(s) <= from && covers(available, s)) capacity[s.day] += s.end - s.start;
+    if (endOf(s) <= from && covers(available, s, dated)) capacity[s.day] += s.end - s.start;
   const cutoffs = new Map(phase.subjects.map(s => [s.id, cutoffMinutes(s, asOf)]));
   const invalidWindows = valid.length !== windows.length;
 
@@ -59,9 +62,10 @@ export function scheduleConstraints(phase, asOf, from, recurring) {
       if (s.id != null && ids.has(s.id)) report("duplicateId");
       ids.add(s.id);
       const original = locks.some(lock => matches(lock, s));
+      if (original && locks.some(lock => lock.calendarConflict && matches(lock, s))) report("lockedCalendarConflict");
       if (locked(s) && !original) report("unexpectedLock");
       const earlier = !isGeneratedSession(s) && priorManual.some(m => matches(m, s));
-      if (!covers(original || earlier ? available : open, s)) report("outsideAvailability");
+      if (!covers(original || earlier ? available : open, s, dated)) report("outsideAvailability");
       if (isGeneratedSession(s)) {
         if (s.end - s.start > MAX_STUDY_BLOCK_MINUTES) report("blockTooLong");
         if ((s.end - s.start) % HALF_HOUR_MINUTES) report("invalidDuration");

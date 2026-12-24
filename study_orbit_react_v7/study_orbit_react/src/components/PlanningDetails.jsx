@@ -1,3 +1,4 @@
+import { datedPlanningInput } from "../lib/datedSchedule.js";
 import { collectionCoverage } from "../lib/collections.js";
 import { useState } from "react";
 import { createScheduleEvaluator, DEFAULT_PREFERENCE_WEIGHTS } from "../lib/scheduleEvaluator.js";
@@ -68,25 +69,28 @@ export function Preferences({ value, update, children }) {
   </details>;
 }
 
-export function TemplateDetails({ phase, from, phases, weekOnly }) {
+export function TemplateDetails({ phase, from, phases, weekOnly, academicCalendar }) {
   if (!from) return null;
   try {
-    const template = weekOnly ? phaseForWeek(phase, parseDate(from)) : phase;
-    const result = createScheduleEvaluator(template, from, { recurring: true })(template.slots);
-    return <StudyTime phase={phase} result={result} from={from} phases={phases} partial={template.slots.length !== phase.slots.length} />;
+    const template = weekOnly
+      ? datedPlanningInput(phase, academicCalendar, from)
+      : phase;
+    const input = weekOnly && !template.datedWorkload ? phaseForWeek(phase, parseDate(from)) : template;
+    const result = createScheduleEvaluator(input, from, { recurring: !input.datedWorkload })(input.slots);
+    return <StudyTime phase={phase} result={result} from={from} phases={phases} academicCalendar={academicCalendar} partial={!input.datedWorkload && input.slots.length !== phase.slots.length} />;
   } catch (error) {
     return <p role="alert">Cannot calculate weekly estimates. {error.message}</p>;
   }
 }
 
-export function StudyTime({ phase, result, from, phases, partial }) {
+export function StudyTime({ phase, result, from, phases, partial, academicCalendar }) {
   const deadlines = result.subjects.flatMap(s => s.deadlines.map(d => ({
     ...d, id: s.subjectId, name: phase.subjects.find(x => x.id === s.subjectId)?.name,
   })));
   // A collection may credit earlier phases toward the same deadline.
   // Its generator tracks those credits separately from weekly evaluation.
   const collection = phase.period;
-  const coverage = phase.collection && phases && collectionCoverage(phase, phases);
+  const coverage = phase.collection && phases && collectionCoverage(phase, phases, academicCalendar);
   return <section className="planning-details">
     <strong>{result.scheduledMinutes} min scheduled (nominal) · {result.productiveMinutes} min estimated productive study</strong>
     {partial && <p>This week includes only part of the phase. The comparison below uses the full template goals.</p>}

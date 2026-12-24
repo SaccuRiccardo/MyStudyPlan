@@ -14,6 +14,7 @@ export default function Layout({
   now,
   activePhase,
   hoursDone,
+  workload,
   view,
   onNavigate,
   onPhase,
@@ -44,6 +45,7 @@ export default function Layout({
       now={now}
       activePhase={activePhase}
       hoursDone={hoursDone}
+      workload={workload}
       view={view}
       onNavigate={onNavigate}
       onPhase={onPhase}

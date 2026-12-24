@@ -1,4 +1,6 @@
-import { occursInPhase } from "../lib/time.js";
+import { datedCalendarSegments } from "../lib/weekCalendar.js";
+import { datedMinutes } from "../lib/datedSchedule.js";
+import { EFFECTS } from "../lib/academicCalendar.js";
 import { memo, useRef } from "react";
 import {
   ChevronLeft,
@@ -18,12 +20,11 @@ import {
   dateKey,
   parseDate,
   formatHours,
-  duration,
 } from "../lib/time.js";
 import { subjectOf, subjectName } from "../lib/planner.js";
 
 /** @brief Edit goals and completion for one dated occurrence of a study block. */
-function Session({ phase, date, slot, status, progress, onProgress, onEdit, onOpenSession }) {
+function Session({ phase, date, slot, segment, status, progress, onProgress, onEdit, onOpenSession }) {
   const subject = subjectOf(phase, slot.subjectId);
   const key = blockKey(phase.id, date, slot.id);
   const info = progress[key] || {};
@@ -37,8 +38,8 @@ function Session({ phase, date, slot, status, progress, onProgress, onEdit, onOp
       className={`session ${active ? "active" : ""} ${info.done ? "completed" : ""}`}
     >
       <div className="session-time">
-        <strong>{formatSlotTime(slot.start)}</strong>
-        <small>{formatSlotTime(slot.end)}</small>
+        <strong>{formatSlotTime(segment.start)}</strong>
+        <small>{segment.end === 1440 ? "24:00" : formatSlotTime(segment.end)}</small>
       </div>
       <div
         className="subject-color"
@@ -47,7 +48,7 @@ function Session({ phase, date, slot, status, progress, onProgress, onEdit, onOp
       <div className="session-body">
         <div className="session-top">
           <button className="session-subject" onClick={() => onOpenSession(slot.subjectId, {
-            phaseId: phase.id, date: dateKey(date), slotId: slot.id,
+            phaseId: phase.id, date: dateKey(date), slotId: slot.id, start: slot.start, end: slot.end,
           })} aria-label={`Open study log for ${subject?.name || "session"}`}>
             {slot.title || subjectName(phase, slot.subjectId)}
           </button>
@@ -57,6 +58,7 @@ function Session({ phase, date, slot, status, progress, onProgress, onEdit, onOp
             </span>
           )}
         </div>
+        {slot.calendarConflict && <strong className="academic-warning">Locked session conflicts with calendar availability</strong>}
         <input
           className="session-goal"
           placeholder="Goal for this study block..."
@@ -68,7 +70,7 @@ function Session({ phase, date, slot, status, progress, onProgress, onEdit, onOp
           onBlur={(e) => { if (e.target.value !== goalAtFocus.current) onProgress(key, { goal: e.target.value }); }}
         />
         <button className="session-next" onClick={() => onOpenSession(slot.subjectId, {
-          phaseId: phase.id, date: dateKey(date), slotId: slot.id,
+          phaseId: phase.id, date: dateKey(date), slotId: slot.id, start: slot.start, end: slot.end,
         })}>
           <PencilLine size={12} /> Study log & next steps
         </button>
@@ -94,6 +96,7 @@ function WeeklySchedule({
   onSelectDate,
   now,
   status,
+  schedule,
   progress,
   onProgress,
   onEdit,
@@ -104,12 +107,13 @@ function WeeklySchedule({
   const selected = parseDate(selectedDate);
   const monday = mondayFor(selected);
   const days = Array.from({ length: 7 }, (_, i) => shiftDate(monday, i));
-  const slots = phase.slots
-    .filter((s) => s.day === mondayIndex(selected) && occursInPhase(phase, selected, s))
+  const day = schedule.day(selected);
+  const slots = datedCalendarSegments(schedule, selected)
+    .filter((segment) => segment.day === mondayIndex(selected))
     .sort((a, b) => a.start - b.start);
-  const completed = slots.filter(
-    (slot) => progress[blockKey(phase.id, selected, slot.id)]?.done,
-  );
+  const planned = slots.filter(({ slot }) => !slot.calendarConflict);
+  const completed = slots.filter(({ date, slot }) =>
+    progress[blockKey(phase.id, parseDate(date), slot.id)]?.done);
   return (
     <section className="panel section-panel weekly-schedule">
       <div className="section-top">
@@ -148,24 +152,27 @@ function WeeklySchedule({
       <div className="sessions-head">
         <span>
           {DAYS[mondayIndex(selected)]} ·{" "}
-          {formatHours(slots.reduce((s, x) => s + duration(x), 0))}h planned
+          {formatHours(planned.reduce((sum, segment) => sum + datedMinutes(selected, segment) / 60, 0))}h planned
         </span>
         <span>
           {completed.length}/{slots.length} blocks ·{" "}
           {formatHours(
-            completed.reduce((sum, slot) => sum + duration(slot), 0),
+            completed.reduce((sum, segment) => sum + datedMinutes(selected, segment) / 60, 0),
           )}
           h marked complete
         </span>
       </div>
+      {day.events.length > 0 && <ul className="academic-day-events">{day.events.map((event) =>
+        <li key={event.id}>{event.title} · {EFFECTS[event.effect]}</li>)}</ul>}
       <div className="session-stack">
         {slots.length ? (
-          slots.map((slot) => (
+          slots.map((segment) => (
             <Session
-              key={slot.id}
+              key={`${segment.date}-${segment.slot.id}`}
               phase={phase}
-              slot={slot}
-              date={selected}
+              slot={segment.slot}
+              segment={segment}
+              date={parseDate(segment.date)}
               status={status}
               progress={progress}
               onProgress={onProgress}
@@ -177,7 +184,7 @@ function WeeklySchedule({
           <div className="empty-state">
             <CalendarCheck2 size={25} />
             <strong>No sessions planned</strong>
-            <p>You can take the day off, or add slots in the phase planner.</p>
+            <p>{day.closed ? "This time is reserved on your calendar." : day.optional ? "Study is optional today." : "This date has no scheduled study."}</p>
           </div>
         )}
       </div>

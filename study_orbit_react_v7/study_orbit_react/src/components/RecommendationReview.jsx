@@ -1,3 +1,6 @@
+import { WorkloadSummary, RequirementList } from "./AcademicCalendar.jsx";
+import { previewCalendarWeek } from "../lib/calendarReview.js";
+import { recommendStudyPlan } from "../lib/recommendationEngine.js";
 import { StudyTime } from "./PlanningDetails.jsx";
 import { useMemo, useState, useEffect, useRef } from "react";
 import { assessReview, hoursDraft, previewReview } from "../lib/recommendationReview.js";
@@ -7,7 +10,7 @@ function read(key) {
   try { return JSON.parse(localStorage.getItem(key)); } catch { return null; }
 }
 
-export default function RecommendationReview({ phases, phase, day, blocks, journal, onDraft }) {
+export default function RecommendationReview({ phases, phase, day, blocks, journal, onDraft, academicCalendar, onCalendar }) {
   const key = "study-orbit:recommendation:v1:" + phase.id;
   const [revision, refresh] = useState(0);
   const [preview, setPreview] = useState(null);
@@ -16,6 +19,11 @@ export default function RecommendationReview({ phases, phase, day, blocks, journ
   const [storageError, setStorageError] = useState(false);
   const review = useMemo(() => assessReview(phase, day, read(key)), [phase, day, key, revision]);
   const { report, record } = review;
+  const dated = useMemo(() => {
+    if (!academicCalendar) return null;
+    const workload = previewCalendarWeek(phase, academicCalendar, day, blocks, journal);
+    return workload.affected ? { workload, report: recommendStudyPlan(phase, { asOf: day, academicCalendar }) } : null;
+  }, [phase, academicCalendar, day, blocks, journal]);
   const [decision, setDecision] = useState(null);
   const [requested, setRequested] = useState(null);
   const status = decision?.review === review ? decision.status :
@@ -49,6 +57,13 @@ export default function RecommendationReview({ phases, phase, day, blocks, journ
   }, [candidate]);
   return <section className={`panel recommendation-review ${status === "pending" ? "pending" : "resolved"}`} aria-label="Study plan recommendations">
     <h2>Study plan recommendations</h2>
+    {dated && <details className="planning-details">
+      <summary>Calendar-adjusted workload for this week</summary>
+      <WorkloadSummary workload={dated.workload} />
+      <RequirementList shortfalls={dated.workload.shortfalls} />
+      {dated.report.allocation.errors.map(message => <p key={message} className="academic-warning">{message}</p>)}
+      <button className="secondary-button" onClick={onCalendar}>Review calendar options</button>
+    </details>}
     {storageError && <p role="alert">This browser could not save your review decision.</p>}
     {status !== "pending" ? <>
       <p role="status">{({ dismissed: "Recommendation dismissed.", rejected: "Recommendation rejected.", accepted: "Suggested hours accepted into a draft.", unchanged: "No meaningful allocation change." })[status]}</p>

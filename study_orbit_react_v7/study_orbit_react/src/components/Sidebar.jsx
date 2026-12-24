@@ -22,6 +22,7 @@ export default function Sidebar({
   now,
   activePhase,
   hoursDone,
+  workload,
   view,
   onNavigate,
   onPhase,
@@ -41,8 +42,9 @@ export default function Sidebar({
   const group = p => p.collection?.id ?? "standalone";
   const selected = collections.has(filter) || filter === "standalone" ? filter : "all";
   const visible = data.phases.filter(p => selected === "all" || group(p) === selected);
-  const total = activePhase ? scheduledHours(phaseForWeek(activePhase, now)) : 0;
-  const pct = total ? Math.min(100, (hoursDone / total) * 100) : 0;
+  const normalTotal = activePhase ? scheduledHours(phaseForWeek(activePhase, now)) : 0;
+  const total = workload?.affected ? workload.expected : normalTotal;
+  const pct = workload?.affected ? workload.percent : total ? Math.min(100, (hoursDone / total) * 100) : 0;
   return (
     <aside id="manage" tabIndex={-1} className="sidebar" aria-label="Phases and settings">
       <a href="#workspace" className="mobile-menu">Back to workspace</a>
@@ -146,7 +148,7 @@ export default function Sidebar({
         <div className="progress-track">
           <div style={{ width: `${pct}%` }} />
         </div>
-        <p>{Math.round(pct)}% of planned hours marked complete (not timed)</p>
+        <p>{Math.round(pct)}% of {workload?.affected ? "adjusted goal" : "planned hours"} marked complete</p>
       </div>
       <div className="sidebar-bottom">
         <button

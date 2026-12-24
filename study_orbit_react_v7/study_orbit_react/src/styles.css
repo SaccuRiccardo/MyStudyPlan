@@ -693,3 +693,36 @@ body:has(.dialog-backdrop) { overflow: hidden; }
 #collection-builder { scroll-margin-block: 20px; }
 .week-calendar-grid .calendar-session { z-index: 1; }
 .calendar-session strong svg { vertical-align: middle; margin-right: 3px; }
+
+.academic-calendar { max-width: 76rem; }
+.academic-section { border-top: 1px solid var(--border, #b9c3cf); margin-top: 1.25rem; padding-top: 1rem; }
+.academic-section h3 { margin: 0 0 .75rem; }
+.academic-section details { border: 1px solid var(--border, #b9c3cf); border-radius: .65rem; margin: .55rem 0; padding: .65rem .85rem; }
+.academic-section summary { cursor: pointer; font-weight: 600; }
+.academic-section .card-desc { margin: .75rem 0; }
+.academic-fields, .academic-compare, .academic-actions {
+  display: flex; flex-wrap: wrap; align-items: flex-end; gap: .75rem; margin: .7rem 0;
+}
+.academic-compare { align-items: stretch; }
+.academic-compare > div { flex: 1 1 16rem; min-width: 0; }
+.academic-fields label, .academic-section > label:not(.academic-check) { display: grid; gap: .3rem; }
+.academic-fields input:not([type="checkbox"]), .academic-fields select, .academic-section > label select {
+  max-width: 100%; padding: .45rem .55rem; background: transparent; color: inherit;
+  border: 1px solid var(--border, #8595a8); border-radius: .45rem; font: inherit;
+}
+.academic-fields label.academic-check, .academic-check { display: flex; align-items: center; gap: .45rem; }
+.academic-windows { flex-basis: 100%; }
+.academic-windows, fieldset.academic-fields { border: 1px solid var(--border, #b9c3cf); border-radius: .55rem; padding: .65rem; min-width: 0; }
+.academic-metrics { display: grid; gap: .4rem; margin: .7rem 0; }
+.academic-metrics div { display: flex; justify-content: space-between; gap: .75rem; }
+.academic-metrics dd { margin: 0; font-weight: 700; }
+.academic-upcoming, .academic-day-events, .academic-subject-goals, .academic-requirements ul { padding-inline-start: 1.2rem; }
+.academic-upcoming button { text-align: left; }
+.academic-warning { border-inline-start: 3px solid #c47724; padding-inline-start: .65rem; }
+.academic-requirements { margin-top: 1rem; }
+.calendar-event-name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.calendar-session.calendar-session-conflict { outline: 2px dashed #c47724; outline-offset: -2px; }
+@media (max-width: 700px) {
+  .workspace-nav { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .academic-compare > div { flex-basis: 100%; }
+}

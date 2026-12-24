@@ -1,12 +1,31 @@
+import { RequirementList, WorkloadSummary } from "./AcademicCalendar.jsx";
 import { CheckCircle2 } from "lucide-react";
 import { priorityLabel } from "../lib/planner.js";
-import { effortOf, priorityOf } from "../lib/priorityEngine.js";
 import { allocationProgress } from "../lib/allocationProgress.js";
-import { dateKey, formatHours, parseDate } from "../lib/time.js";
+import { formatHours, parseDate } from "../lib/time.js";
 
 /** Weekly completion follows marked sessions; effort priorities remain visible. */
-export default function AllocationCard({ phase, completed = {}, weekStart }) {
+export default function AllocationCard({ phase, completed = {}, weekStart, workload }) {
   const progress = allocationProgress(phase, completed);
+  const mandatory = workload?.affected && <RequirementList shortfalls={workload.shortfalls} />;
+  if (workload?.affected) return <section className="panel section-panel allocation-card" aria-labelledby="allocationHeading">
+    <h2 id="allocationHeading">Weekly allocation</h2>
+    <p className="card-desc">Week of {weekStart}</p>
+    <WorkloadSummary workload={workload} />
+    <div className="allocation-summary">
+      <strong>{workload.expected === 0 ? "No study expected this week" : `${workload.percent}% of adjusted goal marked complete`}</strong>
+      <p>{workload.missed > 0
+        ? `${formatHours(workload.missed)}h of scheduled study elapsed without a completion mark.`
+        : "No elapsed study sessions awaiting a completion mark."}</p>
+      {workload.conflicts.length > 0 && <p className="academic-warning">
+        {workload.conflicts.length} locked calendar {workload.conflicts.length === 1 ? "conflict" : "conflicts"}. Review the dated sessions before adjusting your timetable.
+      </p>}
+    </div>
+    <ul className="academic-subject-goals">{phase.subjects.map((subject) => <li key={subject.id}>
+      <strong>{subject.name}</strong> · {formatHours(workload.adjustedGoals[subject.id])}h adjusted / {formatHours(workload.normalGoals[subject.id])}h normal
+    </li>)}</ul>
+    {mandatory}
+  </section>;
   return (
     <section
       className="panel section-panel allocation-card"
@@ -26,7 +45,7 @@ export default function AllocationCard({ phase, completed = {}, weekStart }) {
           ? `Week of ${parseDate(weekStart).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}. `
           : ""}
         Mark a block complete in the daily schedule to grow your progress. Hours
-        count the full scheduled duration of marked sessions, including allowances.
+        reflect marked sessions.
       </p>
       <div
         className={`allocation-summary ${progress.complete ? "is-complete" : ""}`}
@@ -86,9 +105,7 @@ export default function AllocationCard({ phase, completed = {}, weekStart }) {
                 {row.subject.name}
               </strong>
               <span className="allocation-effort">
-                {phase.smartPlanning
-                  ? `Effort ${effortOf(row.subject)}/10 · Today ${priorityOf(row.subject, dateKey(new Date())).score.toFixed(2)}`
-                  : priorityLabel(row.subject.tier)}
+                {priorityLabel(row.subject.tier)}
                 {row.subject.kind === "flexible" ? " · Any subject" : ""}
               </span>
             </div>
@@ -134,6 +151,7 @@ export default function AllocationCard({ phase, completed = {}, weekStart }) {
           </div>
         ))}
       </div>
+      {mandatory}
     </section>
   );
 }

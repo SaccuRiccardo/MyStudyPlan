@@ -65,6 +65,7 @@ function Collections({ data, active, dirty, onApprove, today }) {
   });
   const cache = useRef(new Map());
   const [draft, review] = useState(null);
+  const calendarKey = JSON.stringify(data.academicCalendar);
   const [error, warn] = useState("");
   useEffect(() => () => { dirty.current = false; }, [dirty]);
   function update(edit) {
@@ -79,9 +80,10 @@ function Collections({ data, active, dirty, onApprove, today }) {
     setBusy(true);
     await new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve, 0)));
     try {
-      const ranges = rows || propose(config);
-      const phases = generate(config, ranges, cache.current);
-      review({ rows: ranges, phases });
+      const inputs = { ...config, academicCalendar: data.academicCalendar };
+      const ranges = rows || propose(inputs);
+      const phases = generate(inputs, ranges, cache.current);
+      review({ rows: ranges, phases, calendarKey });
       warn("");
     } catch (e) {
       warn(e.message);
@@ -362,9 +364,12 @@ function Collections({ data, active, dirty, onApprove, today }) {
             );
           })}
           {draft.phases.some(p => !p.name.trim()) && <p role="alert">Name each phase before approval.</p>}
+          {draft.calendarKey !== calendarKey && <p role="status">Calendar availability changed.{" "}
+            <button type="button" className="secondary-button" onClick={() => preview(draft.rows)}>Refresh calendar coverage</button>
+          </p>}
           <button
             className="primary-button"
-            disabled={draft.phases.some((p) => !p.name.trim())}
+            disabled={draft.calendarKey !== calendarKey || draft.phases.some((p) => !p.name.trim())}
             onClick={() => {
               dirty.current = false;
               onApprove(config.name, draft.phases);

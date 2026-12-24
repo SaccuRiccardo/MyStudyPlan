@@ -1,3 +1,6 @@
+import AcademicCalendar from "./components/AcademicCalendar.jsx";
+import { createDatedSchedule, weekWorkload } from "./lib/datedSchedule.js";
+import { calendarShortfalls } from "./lib/calendarReview.js";
 import DaySummary from "./components/DaySummary.jsx";
 import { TemplateDetails } from "./components/PlanningDetails.jsx";
 import Collections from "./components/Collections.jsx";
@@ -62,6 +65,7 @@ export default function App() {
   const [collectionRevision, resetCollection] = useState(0);
   const [wizard, setWizard] = useState(null);
   const [view, setView] = useState("focus");
+  const [restDraft, setRestDraft] = useState(null);
   const [backupsOpen, setBackupsOpen] = useState(false);
   const [editor, setEditor] = useState(null);
   const noteEditGroup = useRef(null);
@@ -160,16 +164,18 @@ export default function App() {
     () => data?.phases.find((p) => p.id === data.phase) || null,
     [data?.phases, data?.phase],
   );
+  const datedSchedule = useMemo(() => createDatedSchedule(activePhase, data?.academicCalendar),
+    [activePhase, data?.academicCalendar]);
   const position = useMemo(
-    () => getSchedulePosition(activePhase, now),
-    [activePhase, now],
+    () => getSchedulePosition(activePhase, now, datedSchedule),
+    [activePhase, now, datedSchedule],
   );
   const pomodoroPreferences = data?.settings.pomodoro || DEFAULT_POMODORO;
   const timer = usePomodoro({ ready: Boolean(data), preferences: pomodoroPreferences, onIntervalEnd: (event) => {
     if (!timer.audioArmed || !pomodoroPreferences.soundEnabled || Date.now() - event.completedAt > SOUND_GRACE_MS) return;
     playSessionSound(event.mode === "focus" ? "end" : "start", data?.settings, { signal: event.signal }).catch((error) => setNotice(error.message));
   } });
-  useSessionSounds({ phase: activePhase, now, settings: data?.settings, suppressed: timer.running });
+  useSessionSounds({ phase: activePhase, now, settings: data?.settings, suppressed: timer.running, datedSchedule });
   const ambience = usePomodoroAudio({ running: timer.running, mode: timer.mode, preferences: pomodoroPreferences });
   const startPomodoroTimer = () => {
     if (pomodoroPreferences.soundEnabled) unlockSessionAudio().catch((error) => setNotice(error.message));
@@ -189,8 +195,8 @@ export default function App() {
     : "";
   const weekKey = dateKey(mondayFor(position.event?.base || now));
   const weeklyProgress = useMemo(
-    () => progressForWeek(activePhase, data?.blocks || {}, parseDate(weekKey)),
-    [activePhase, data?.blocks, weekKey],
+    () => progressForWeek(activePhase, data?.blocks || {}, parseDate(weekKey), data?.journal),
+    [activePhase, data?.blocks, data?.journal, weekKey],
   );
   const hoursDone = weeklyProgress.markedHours;
   const allocationWeek = dateKey(mondayFor(parseDate(selectedDate)));
@@ -200,9 +206,23 @@ export default function App() {
         activePhase,
         data?.blocks || {},
         parseDate(allocationWeek),
+        data?.journal,
       ),
-    [activePhase, data?.blocks, allocationWeek],
+    [activePhase, data?.blocks, data?.journal, allocationWeek],
   );
+
+  const planningMinute = Math.floor(+now / 60000);
+  const workload = useMemo(() => activePhase && weekWorkload(activePhase, data.academicCalendar,
+    parseDate(weekKey), { blocks: data.blocks, journal: data.journal, schedule: datedSchedule }),
+    [activePhase, data?.academicCalendar, data?.blocks, data?.journal, weekKey, datedSchedule]);
+  const selectedWorkload = useMemo(() => {
+    if (!activePhase) return null;
+    const at = new Date(planningMinute * 60000);
+    const result = weekWorkload(activePhase, data.academicCalendar, parseDate(allocationWeek),
+      { blocks: data.blocks, journal: data.journal, now: at, schedule: datedSchedule });
+    return { ...result, shortfalls: result.affected
+      ? calendarShortfalls(activePhase, datedSchedule, allocationWeek, data.blocks, at) : [] };
+  }, [activePhase, data?.academicCalendar, data?.blocks, data?.journal, allocationWeek, datedSchedule, planningMinute]);
 
   const eventToken =
     position.event && activePhase
@@ -265,7 +285,10 @@ export default function App() {
     if (!editor) return;
     const state = dataRef.current;
     const phase = state.phases.find((p) => p.id === editor.context?.phaseId);
-    const slot = phase?.slots.find((s) => s.id === editor.context?.slotId);
+    const slot = phase && editor.context?.date
+      ? createDatedSchedule(phase, state.academicCalendar).slotsOn(parseDate(editor.context.date))
+        .find((s) => s.id === editor.context.slotId) || phase.slots.find((s) => s.id === editor.context.slotId)
+      : null;
     const subject = state.subjects.find((s) => s.id === editor.subjectId);
     const context = {
       ...editor.context,
@@ -342,6 +365,7 @@ export default function App() {
     if (id === "slides" && view !== "slides") setSlidesSubjectId((current) =>
       data.subjects.some((subject) => subject.id === current) ? current :
       data.subjects.some((subject) => subject.id === activeSubjectId) ? activeSubjectId : data.subjects[0]?.id || null);
+    if (id === "academic" && view !== id) setRestDraft(null);
     setView(id);
   };
   const openSlides = (subjectId = null) => {
@@ -421,12 +445,12 @@ export default function App() {
     setSelectedDate(outside ? period.from : today);
   };
   /** @brief Create an isolated phase draft or independent duplicate. */
-  const openWizard = (mode) => {
+  const openWizard = (mode, phaseOverride) => {
     if (!canLeaveDiary()) return;
     if (mode === "create")
       setWizard({ mode: "create", phase: null, key: uid() });
     else if (activePhase) {
-      const copy = clone(activePhase);
+      const copy = clone(phaseOverride || activePhase);
       if (mode === "duplicate") {
         copy.id = uid();
         delete copy.collection;
@@ -499,10 +523,12 @@ export default function App() {
           const slot = phase?.slots.find((s) => key.endsWith(`:${s.id}`));
           if (phase && slot) {
             const date = key.slice(phase.id.length + 1, -slot.id.length - 1);
+            const occurrence = createDatedSchedule(phase, d.academicCalendar).slotsOn(parseDate(date))
+              .find((item) => item.id === slot.id) || slot;
             const entry = saveJournalEntry(d, {
               subjectId: slot.subjectId, subjectName: subjectName(phase, slot.subjectId),
               phaseId: phase.id, phaseName: phase.name, date, slotId: slot.id,
-              start: slot.start, end: slot.end,
+              start: occurrence.start, end: occurrence.end,
             }, patch);
             if (!record) {
               const baseline = goalEditGroups.current.get(key);
@@ -597,12 +623,12 @@ export default function App() {
 
   useEffect(() => {
     if (!followToday || !activePhase) return;
-    const current = getSchedulePosition(activePhase, new Date());
+    const current = getSchedulePosition(activePhase, new Date(), datedSchedule);
     const selected = current.event?.base || new Date();
     setSelectedDate((previous) =>
       previous === dateKey(selected) ? previous : dateKey(selected),
     );
-  }, [followToday, activePhase?.id, dateKey(now), eventToken]);
+  }, [followToday, activePhase?.id, dateKey(now), eventToken, datedSchedule]);
   const diarySubjects = useMemo(() => {
     if (!data) return [];
     const subjects = new Map(data.subjects.map((s) => [s.id, s]));
@@ -634,6 +660,7 @@ export default function App() {
         now={now}
         activePhase={activePhase}
         hoursDone={hoursDone}
+        workload={workload}
         view={view}
         onNavigate={navigateView}
         onPhase={switchPhase}
@@ -651,6 +678,7 @@ export default function App() {
         <nav className="workspace-nav" aria-label="Workspace sections">
           {[
             ["focus", "Focus", Target],
+            ["academic", "Academic Calendar", CalendarPlus2],
             ["pomodoro", "Pomodoro", Timer],
             ["slides", "Slides", Presentation],
             ["subjects", "Subjects", Library],
@@ -669,6 +697,15 @@ export default function App() {
         {view !== "pomodoro" && view !== "slides" && timer.running && <button className="pomodoro-running-banner" onClick={() => navigateView("pomodoro")}><Timer size={16} /> Pomodoro · {timer.mode === "focus" ? "Focus" : "Break"} · {String(Math.floor(timer.remainingSeconds / 60)).padStart(2, "0")}:{String(timer.remainingSeconds % 60).padStart(2, "0")} <span>Return to timer <ArrowRight size={14} /></span></button>}
         <div className={`workspace-grid ${view === "focus" ? "is-focus" : view === "slides" || view === "tools" ? "is-reader" : ""}`}>
           <div className="workspace-page">
+            {view === "academic" && <AcademicCalendar
+              key={restDraft?.id || "calendar"}
+              calendar={data.academicCalendar} phases={data.phases} activeId={data.phase}
+              selectedDate={selectedDate} restDate={restDraft?.date} blocks={data.blocks} journal={data.journal}
+              onEditPhase={(phase) => openWizard("edit", phase)}
+              onApply={(calendar) => {
+                change((d) => { d.academicCalendar = calendar; }, ["academicCalendar"]);
+                setNotice("Academic calendar saved locally.");
+              }} />}
             {view === "tools" && <ToolsLibrary tools={data.tools} onChange={(tools) => change((d) => { d.tools = tools; }, ["tools"])} />}
             {/* Keep the reader and PDF document cache available between workspace sections. */}
             {(slidesOpened || view === "slides") && <div className="slides-persistent-view" hidden={view !== "slides"}><SlidesReader
@@ -774,22 +811,29 @@ export default function App() {
                         onEdit={openEditor}
                       />
                     </div>
-                    <DaySummary phase={activePhase} today={calendarToday} blocks={data.blocks} hoursDone={hoursDone} />
+                    <DaySummary phase={activePhase} today={calendarToday} blocks={data.blocks} hoursDone={hoursDone} schedule={datedSchedule} workload={workload} />
                     {activePhase.availability && <RecommendationReview phases={data.phases} key={activePhase.id} phase={activePhase} day={todayKey}
+                      academicCalendar={data.academicCalendar} onCalendar={() => navigateView("academic")}
                       blocks={data.blocks} journal={data.journal} onDraft={phase => setWizard({
                         mode: "recommendation", phase, key: uid(), original: JSON.stringify(activePhase), day: todayKey
                       })} />}
                     {activePhase.availability && <details className="planning-details">
                       <summary>Weekly time and workload · week of {allocationWeek}</summary>
-                      <TemplateDetails weekOnly phases={data.phases} phase={activePhase} from={allocationWeek} />
+                      <TemplateDetails weekOnly phases={data.phases} phase={activePhase} from={allocationWeek} academicCalendar={data.academicCalendar} />
                     </details>}
-                    <WeekCalendar phase={activePhase} today={todayKey} progress={data.blocks} selectedDate={selectedDate} onSelectDate={selectDate} onOpenSession={openDiary} />
+                    <WeekCalendar phase={activePhase} today={todayKey} progress={data.blocks} selectedDate={selectedDate} onSelectDate={selectDate} onOpenSession={openDiary}
+                      schedule={datedSchedule} workload={selectedWorkload} onRest={(date) => {
+                        setRestDraft({ id: uid(), date });
+                        setView("academic");
+                        window.scrollTo({ top: 0 });
+                      }} />
                     <div className="content-grid">
                       <WeeklySchedule
                         phase={activePhase}
                         selectedDate={selectedDate}
                         onSelectDate={selectDate}
                         now={calendarToday}
+                        schedule={datedSchedule}
                         status={calendarStatus}
                         progress={data.blocks}
                         onProgress={progressChange}
@@ -803,6 +847,7 @@ export default function App() {
                           phase={phaseForWeek(activePhase, parseDate(allocationWeek))}
                           completed={allocationCompletion.bySubject}
                           weekStart={allocationWeek}
+                          workload={selectedWorkload}
                         />
                       </div>
                     </div>
@@ -839,6 +884,8 @@ export default function App() {
           library={data.subjects}
           presets={data.presets}
           initialPreset={wizard.preset}
+          academicCalendar={data.academicCalendar}
+          previewDate={selectedDate}
           onSavePreset={savePreset}
           onSave={phase => {
             if (wizard.mode === "recommendation" && (wizard.day !== dateKey(new Date()) ||

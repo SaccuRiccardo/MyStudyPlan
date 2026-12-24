@@ -1,3 +1,4 @@
+import { calendarError, emptyCalendar } from "./academicCalendar.js";
 import { composeStudyBlocks, MAX_STUDY_BLOCK_MINUTES } from "./studyBlocks.js";
 import { effortOf } from "./priorityEngine.js";
 import { HALF_HOUR_MINUTES } from "./halfHours.js";
@@ -372,6 +373,9 @@ export function normalizeState(input) {
   ])
     if (subject && subject.slidesFolder !== undefined && typeof subject.slidesFolder !== "string")
       throw new Error("Invalid slides folder path; expected a string.");
+  const calendarIssue = calendarError(data.academicCalendar);
+  if (calendarIssue) throw new Error(calendarIssue);
+  data.academicCalendar ??= emptyCalendar();
   // v6 exported JSON is intentionally compatible.
   data.version = 7;
   data.theme = ["light", "dark"].includes(data.theme) ? data.theme : "light";

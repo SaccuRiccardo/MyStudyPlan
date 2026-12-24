@@ -1,3 +1,4 @@
+import { datedPlanningInput } from "./datedSchedule.js";
 import { cutoffMinutes, planningWindows } from "./allocationEngine.js";
 import { HALF_HOUR_MINUTES, shareHalfHours } from "./halfHours.js";
 import { compareScheduleEvaluations, createScheduleEvaluator } from "./scheduleEvaluator.js";
@@ -242,7 +243,8 @@ function infeasibilityReason(phase, asOf, base, cells) {
  * accepted week, even when its start times are off the construction grid. */
 export function optimiseTimetable(phase, options = {}) {
   const { asOf = dateKey(mondayFor(new Date())), recurring = !options.asOf } = options;
-  const evaluate = createScheduleEvaluator(phase, asOf, { ...options, recurring });
+  phase = datedPlanningInput(phase, options.academicCalendar, asOf);
+  const evaluate = createScheduleEvaluator(phase, asOf, { ...options, academicCalendar: undefined, recurring });
   const fixed = phase.slots.filter(preserveSession);
   const base = evaluate(fixed);
   if (!base.valid)

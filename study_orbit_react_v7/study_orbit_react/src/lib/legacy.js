@@ -1,3 +1,4 @@
+import { calendarError } from "./academicCalendar.js";
 import { toolsError } from "./tools.js";
 import { priorityErrors } from "./priorityEngine.js";
 import { soundSettingsError } from "./sessionSounds.js";
@@ -11,6 +12,8 @@ export function migrateExport(raw) {
   const toolError = toolsError(raw.tools);
   if (toolError) throw new Error(toolError);
   if (Array.isArray(raw.phases)) {
+    const calendarIssue = calendarError(raw.academicCalendar);
+    if (calendarIssue) throw new Error(calendarIssue);
     if (raw.version != null && ![6, 7].includes(raw.version))
       throw new Error("Unsupported Study Orbit version.");
     if (raw.subjects !== undefined && !Array.isArray(raw.subjects))

@@ -8,7 +8,7 @@ import {
 } from "../lib/sessionSounds.js";
 
 /** Keep alerts active across workspace pages, with no stale sounds on first load. */
-export function useSessionSounds({ phase, now, settings = {}, suppressed = false }) {
+export function useSessionSounds({ phase, now, settings = {}, suppressed = false, datedSchedule }) {
   const tracker = useRef(null);
   const playback = useRef(null);
   if (!tracker.current) tracker.current = createSessionSoundTracker();
@@ -34,14 +34,14 @@ export function useSessionSounds({ phase, now, settings = {}, suppressed = false
   useEffect(() => {
     // A timer can stop between dashboard clock ticks. Consume up to the actual
     // transition time so its last calendar boundary cannot arrive afterward.
-    const events = tracker.current.tick(phase, Date.now(), settings, suppressed);
+    const events = tracker.current.tick(phase, Date.now(), settings, suppressed, datedSchedule);
     for (const event of events) {
       playback.current?.abort();
       const controller = new AbortController();
       playback.current = controller;
       playSessionSound(event.kind, settings, { signal: controller.signal }).catch(() => {});
     }
-  }, [phase, now, settings, suppressed]);
+  }, [phase, now, settings, suppressed, datedSchedule]);
 
   return { soundError: enabled && audio.state === "blocked" ? audio.message : "" };
 }

@@ -1,10 +1,12 @@
+import { createDatedSchedule, datedMinutes } from "./datedSchedule.js";
+import { calendarDates } from "./academicCalendar.js";
 import { allocateWeek } from "./allocationEngine.js";
 import { segmentWeeks, forecastPhase } from "./phaseGenerator.js";
 import { daysBetween, priorityErrors, priorityOf } from "./priorityEngine.js";
 import { studyWindows, presetErrors } from "./availability.js";
 import { recommendStudyPlan } from "./recommendationEngine.js";
 import { optimiseTimetable } from "./fillTimetable.js";
-import { dateKey, mondayFor, parseDate, mondayIndex } from "./time.js";
+import { dateKey, mondayFor, parseDate, mondayIndex, datedTime } from "./time.js";
 
 export const addDays = (date, n) =>
   new Date(Date.parse(date) + 86400000 * n).toISOString().slice(0, 10);
@@ -73,10 +75,11 @@ export function propose(config) {
     );
     const availability = availabilityAt(config, start);
     const allocationAt = (subjects, day) => {
-      const { targetHours } = allocateWeek(
-        { subjects, availability, slots: [] },
-        day,
-      );
+      const base = { subjects, availability, slots: [], targetHours: {} };
+      const regular = allocateWeek(base, day);
+      const { targetHours } = regular.targetHours && config.academicCalendar
+        ? allocateWeek({ ...base, targetHours: regular.targetHours }, day, { academicCalendar: config.academicCalendar })
+        : regular;
       return targetHours && subjects.map((s) => targetHours[s.id]);
     };
     let previous = start;
@@ -117,7 +120,18 @@ function template(availability, from, days) {
 
 // Count complete occurrences up to civil midnight, including overnight
 // sessions only when their end lies inside the interval.
-function scheduledThrough(slots, from, until, subjectId) {
+function scheduledThrough(phase, from, until, subjectId, calendar) {
+  if (calendar && from <= until) {
+    const schedule = createDatedSchedule(phase, calendar);
+    const cutoff = parseDate(addDays(until, 1));
+    return calendarDates(from, until).reduce((sum, date) => {
+      const base = parseDate(date);
+      return sum + schedule.slotsOn(base).filter(slot => !slot.calendarConflict &&
+        slot.subjectId === subjectId && datedTime(base, slot.end) <= cutoff)
+        .reduce((minutes, slot) => minutes + datedMinutes(base, slot), 0);
+    }, 0);
+  }
+  const { slots } = phase;
   const days = daysBetween(from, until) + 1;
   const first = mondayIndex(parseDate(from));
   let minutes = 0;
@@ -133,7 +147,7 @@ function scheduledThrough(slots, from, until, subjectId) {
 
 // Read-only projection. Use the selected phase's current deadline definitions
 // and replace its saved template with the draft when reviewing edits.
-export function collectionCoverage(phase, phases) {
+export function collectionCoverage(phase, phases, calendar) {
   const earlier = phases.filter(p => p.collection?.id === phase.collection.id &&
     p.id !== phase.id && p.period.until < phase.period.from);
   const templates = [...earlier, phase];
@@ -150,7 +164,7 @@ export function collectionCoverage(phase, phases) {
     for (const d of open(subject).sort((a, b) => a.date.localeCompare(b.date))) {
       if (!d.requiredHours || d.date > phase.period.until) continue;
       const available = templates.reduce((sum, p) => sum + scheduledThrough(
-        p.slots, p.period.from, p.period.until < d.date ? p.period.until : d.date, subject.id,
+        p, p.period.from, p.period.until < d.date ? p.period.until : d.date, subject.id, calendar,
       ), 0);
       const required = d.requiredHours * 60;
       const onTime = Math.min(required, available - credited);
@@ -290,7 +304,7 @@ export function generate(config, rows = propose(config), cache = new Map()) {
     // statuses and hours in saved data. No diary credit is created here.
     const totals = {};
     for (const s of config.subjects) {
-      let hours = scheduledThrough(phase.slots, from, until, s.id) / 60;
+      let hours = scheduledThrough({ ...phase, period: { from, until } }, from, until, s.id, config.academicCalendar) / 60;
       totals[s.id] = hours;
       for (const d of open(s).sort((a, b) => a.date.localeCompare(b.date))) {
         if (d.date < from) {

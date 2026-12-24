@@ -1,3 +1,4 @@
+import { datedPlanningInput } from "./datedSchedule.js";
 import { studyWindows, validWindow } from "./availability.js";
 import { halfHourUnits } from "./halfHours.js";
 import { slotsOverlap } from "./planner.js";
@@ -13,7 +14,8 @@ const unitsNeeded = (minutes) => Math.max(0, Math.ceil(minutes / 30));
 const validHours = (hours) => hours >= 0 && typeof hours === "number" && Number.isSafeInteger(hours * 2);
 
 /** Keep the study-day owner of an overnight interval, even when clipped at midnight. */
-export function planningWindows(phase, asOf, { commitments, recurring = false } = {}) {
+export function planningWindows(phase, asOf, { commitments, recurring = false, academicCalendar } = {}) {
+  phase = datedPlanningInput(phase, academicCalendar, asOf);
   const base = monday(asOf);
   const from = daysBetween(base, asOf) * DAY;
   const until = phase.planUntil
@@ -126,7 +128,9 @@ const windowMinutes = (windows) =>
  * Allocate weekly totals in half hours. Fixed sessions count towards their
  * subject's goal, and unavailable periods are excluded from the weekly budget.
  */
-export function allocateWeek(phase, asOf, { weights } = {}) {
+export function allocateWeek(phase, asOf, { weights, academicCalendar } = {}) {
+  phase = datedPlanningInput(phase, academicCalendar, asOf);
+  const dated = phase.datedWorkload;
   const errors = [];
   const windows = phase.availability?.windows || [];
   if (windows.some((window) => !validWindow(window)))
@@ -144,6 +148,8 @@ export function allocateWeek(phase, asOf, { weights } = {}) {
     Number.isFinite(slot.start) && Number.isFinite(slot.end) &&
     slot.start >= 0 && slot.end <= 2880 && slot.end > slot.start && slot.end - slot.start <= 720,
   );
+  if (locks.some((slot) => slot.calendarConflict))
+    errors.push("Resolve the locked calendar conflicts before allocating this dated week.");
   if (!validLocks)
     errors.push("Check the subjects and times of locked or protected sessions.");
   else if (locks.some((slot, index) =>
@@ -163,7 +169,8 @@ export function allocateWeek(phase, asOf, { weights } = {}) {
     const min = Math.max(unitsNeeded(minutesOf(locks, id) + extra), minHours * 2);
     const max = maxHours == null ? capacityUnits : maxHours * 2;
     const manual = phase.manualTargets?.[id] === true;
-    const target = phase.targetHours?.[id];
+    const target = dated ? Math.max(min, Math.floor((phase.targetHours?.[id] || 0) * 2)) / 2
+      : phase.targetHours?.[id];
 
     if (!limits.length && maxHours != null && min > max)
       errors.push(`${name}: locked time, required work or the weekly minimum exceeds the weekly maximum.`);
@@ -178,7 +185,9 @@ export function allocateWeek(phase, asOf, { weights } = {}) {
     return { id, weight, units: manual ? target * 2 : min, max: manual ? target * 2 : max };
   });
 
-  let remaining = capacityUnits - rows.reduce((total, { units }) => total + units, 0);
+  const requiredUnits = rows.reduce((total, { units }) => total + units, 0);
+  const budget = dated ? Math.min(capacityUnits, Math.max(requiredUnits, Math.floor(dated.adjustedGoal * 2))) : capacityUnits;
+  let remaining = budget - requiredUnits;
   if (remaining < 0)
     errors.push(`Locked time, required work, weekly minimums and manual goals exceed available study time by ${formatHours(-remaining / 2)}h.`);
   if (errors.length) return { targetHours: null, totalTarget: null, capacity, errors };
@@ -209,5 +218,5 @@ export function allocateWeek(phase, asOf, { weights } = {}) {
   }
 
   const targetHours = Object.fromEntries(rows.map(({ id, units }) => [id, units / 2]));
-  return { targetHours, totalTarget: (capacityUnits - remaining) / 2, capacity, errors };
+  return { targetHours, totalTarget: (budget - remaining) / 2, capacity, errors };
 }

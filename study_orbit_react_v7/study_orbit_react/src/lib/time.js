@@ -29,6 +29,20 @@ export const mondayFor = (date) => shiftDate(date, -mondayIndex(date));
 /** @brief Resolve a study-day minute offset, including the following calendar day. */
 export const asDate = (base, minute) =>
   new Date(base.getFullYear(), base.getMonth(), base.getDate(), 0, minute);
+// Clamp nonexistent spring-forward clock times to the start of the first real minute.
+// Ambiguous fall-back times use the first occurrence, as in the live schedule.
+export function datedTime(date, minute) {
+  const base = shiftDate(date, Math.floor(minute / 1440));
+  const wall = minute % 1440;
+  let time = asDate(base, wall);
+  const localMinute = (value) => value.getHours() * 60 + value.getMinutes();
+  while (localMinute(time) > wall) {
+    const previous = new Date(time - 60000);
+    if (dateKey(previous) !== dateKey(base) || localMinute(previous) < wall) break;
+    time = previous;
+  }
+  return time;
+}
 /** @brief Display times with an explicit next-day marker for overnight slots. */
 export const formatSlotTime = (minute) =>
   `${pad(Math.floor((minute % 1440) / 60))}:${pad(minute % 60)}${minute >= 1440 ? " +1d" : ""}`;
@@ -64,20 +78,18 @@ export const displayDate = (date) =>
   });
 
 /** @brief Resolve study, handoff, and next events using local dates and study-day offsets. */
-export function getSchedulePosition(phase, now = new Date()) {
+export function getSchedulePosition(phase, now = new Date(), datedSchedule) {
   if (!phase) return { mode: "free", event: null, next: null, events: [] };
   const events = [];
   // Include preceding study days: +1d sessions belong to the previous day.
   for (let offset = -9; offset <= 10; offset += 1) {
     const base = shiftDate(now, offset);
-    for (const slot of phase.slots.filter((s) => s.day === mondayIndex(base))) {
-      if (!occursInPhase(phase, base, slot)) continue;
-      events.push({
-        slot,
-        base,
-        start: asDate(base, slot.start),
-        end: asDate(base, slot.end),
-      });
+    const slots = datedSchedule ? datedSchedule.slotsOn(base) : phase.slots.filter((s) => s.day === mondayIndex(base));
+    const resolve = datedSchedule ? datedTime : asDate;
+    for (const slot of slots) {
+      if (slot.calendarConflict || !occursInPhase(phase, base, slot)) continue;
+      const start = resolve(base, slot.start), end = resolve(base, slot.end);
+      if (end > start) events.push({ slot, base, start, end });
     }
   }
   events.sort((a, b) => a.start - b.start || a.end - b.end);

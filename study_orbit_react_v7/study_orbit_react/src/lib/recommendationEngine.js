@@ -1,3 +1,4 @@
+import { datedPlanningInput } from "./datedSchedule.js";
 import { allocateWeek } from "./allocationEngine.js";
 import { optimiseTimetable } from "./fillTimetable.js";
 import { priorityErrors, priorityOf } from "./priorityEngine.js";
@@ -29,7 +30,7 @@ function settings(options = {}) {
       throw new RangeError(`Invalid recommendation threshold: ${key}`);
   }
   return { thresholds, includeTimetable: options.includeTimetable === true,
-    timetableOptions: options.timetableOptions ?? {} };
+    timetableOptions: options.timetableOptions ?? {}, academicCalendar: options.academicCalendar };
 }
 
 function validDate(asOf) {
@@ -120,8 +121,9 @@ export function recommendStudyPlan(phase, options = {}) {
   const currentPriorities = Object.fromEntries(current.subjects.map(s => [s.id, priorityOf(s, asOf)]));
   const previousPriorities = Object.fromEntries(previous.phase.subjects.map(s => [s.id, priorityOf(s, previous.asOf)]));
   const errors = priorityErrors(current);
+  const planning = datedPlanningInput(current, config.academicCalendar, asOf);
   const allocation = errors.length ? { targetHours: null, totalTarget: null, capacity: null, errors }
-    : allocateWeek(current, asOf);
+    : allocateWeek(planning, asOf);
   const previousAllocation = allocateWeek(previous.phase, previous.asOf);
   const comparisons = current.subjects.map(s => {
     const before = Number(current.targetHours?.[s.id] ?? 0) * 60;
@@ -146,7 +148,7 @@ export function recommendStudyPlan(phase, options = {}) {
   delete evaluatorOptions.asOf;
   const oldShortfalls = previousAllocation.errors.length || priorityErrors(previous.phase).length ? []
     : deadlineShortfalls(previous.phase, previous.asOf, evaluatorOptions);
-  const shortfalls = allocation.errors.length ? [] : deadlineShortfalls(current, asOf, evaluatorOptions);
+  const shortfalls = errors.length ? [] : deadlineShortfalls(planning, asOf, evaluatorOptions);
   const newlyUnsatisfied = shortfalls.filter(d => !oldShortfalls.some(old => old.subjectId === d.subjectId && old.date === d.date));
   const capacityChangeMinutes = allocation.capacity == null || previousAllocation.capacity == null ? null
     : (allocation.capacity - previousAllocation.capacity) * 60;
@@ -156,14 +158,16 @@ export function recommendStudyPlan(phase, options = {}) {
   const meaningfulCapacity = capacityChangeMinutes !== null && capacityChangeMinutes !== 0 &&
     Math.abs(capacityChangeMinutes) >= config.thresholds.capacityMinutes;
   const meaningful = meaningfulAllocation || meaningfulCapacity || newlyUnsatisfied.length > 0;
+  if (planning.datedWorkload) reasons.push({ code: "calendar", message:
+    "Approved calendar exceptions change availability for this dated week." });
   if (meaningfulAllocation) reasons.push({ code: "allocation-change", message: "Suggested weekly hours differ materially from accepted goals." });
   if (meaningfulCapacity) reasons.push({ code: "capacity-change", message: "Available weekly capacity changed materially." });
   if (newlyUnsatisfied.length) reasons.push({ code: "deadline-shortfall", message: "A deadline requirement is newly unsatisfied." });
   let candidate = null;
   if (config.includeTimetable && !allocation.errors.length) {
-    const proposedPhase = { ...current, targetHours: allocation.targetHours, totalTarget: allocation.totalTarget };
+    const proposedPhase = { ...planning, targetHours: allocation.targetHours, totalTarget: allocation.totalTarget };
     const evaluate = createScheduleEvaluator(proposedPhase, asOf, evaluatorOptions);
-    const acceptedEvaluation = evaluate(current.slots);
+    const acceptedEvaluation = evaluate(planning.slots);
     const result = optimiseTimetable(proposedPhase, { ...evaluatorOptions, asOf });
     const candidateEvaluation = evaluate(result.slots);
     candidate = { slots: result.slots, status: result.status, reason: result.reason ?? null,

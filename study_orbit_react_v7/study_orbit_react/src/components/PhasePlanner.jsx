@@ -1,3 +1,5 @@
+import { WorkloadSummary } from "./AcademicCalendar.jsx";
+import { calendarConflicts, previewCalendarWeek } from "../lib/calendarReview.js";
 import {
   copyAvailabilityRows,
   assignedTimetable,
@@ -25,7 +27,7 @@ import {
   planningWarnings,
 } from "../lib/flexiblePlanner.js";
 import { useDialog } from "../hooks/useDialog.js";
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useMemo, useState, useRef } from "react";
 import {
   X,
   ChevronLeft,
@@ -101,6 +103,8 @@ export default function PhasePlanner({
   library = [],
   presets = [],
   initialPreset = null,
+  academicCalendar,
+  previewDate,
   onSavePreset,
   mode,
   onSave,
@@ -143,6 +147,7 @@ export default function PhasePlanner({
     }
     return copyAvailabilityRows({ ...phase, planningMode: "flexible" });
   });
+  const [acceptedCalendarConflict, setAcceptedCalendarConflict] = useState(false);
   const [step, setStep] = useState(["duplicate", "recommendation"].includes(mode) ? 4 : -1);
   const [visited, setVisited] = useState(mode === "create" ? -1 : 4);
   const [subjectText, setSubjectText] = useState("");
@@ -159,6 +164,7 @@ export default function PhasePlanner({
     : priorityLabel(subject.tier);
   /** @brief Apply an isolated edit to the current planner draft. */
   const update = (fn) => {
+    setAcceptedCalendarConflict(false);
     setFillNotice("");
     setDraft((current) => {
       const next = clone(current);
@@ -377,6 +383,8 @@ export default function PhasePlanner({
     if (step === 4) {
       const saved = assignedTimetable(draft);
       const errors = flexibleErrors(saved);
+      if (lockedCalendarConflicts.length && !acceptedCalendarConflict)
+        return setError("Review the locked calendar conflicts before saving.");
       if (errors.length) return setError(errors[0]);
       onSave({ ...saved, totalTarget: targetSum(saved) });
       return;
@@ -385,7 +393,12 @@ export default function PhasePlanner({
     setVisited((value) => Math.max(value, step + 1));
     setError("");
   };
-  const assigned = assignedTimetable(draft);
+  const assigned = useMemo(() => assignedTimetable(draft), [draft]);
+  const calendarPreview = step === 4 && previewDate && academicCalendar
+    ? previewCalendarWeek(assigned, academicCalendar, previewDate) : null;
+  const lockedCalendarConflicts = useMemo(() => step === 4 && previewDate && academicCalendar
+    ? calendarConflicts([assigned], academicCalendar, null, previewDate) : [],
+    [assigned, academicCalendar, previewDate, step]);
   const actual = hoursBySubject(assigned);
   const issues = flexibleErrors({ ...assigned, name: draft.name || "Draft" });
   const warnings = planningWarnings(assigned);
@@ -1110,7 +1123,16 @@ export default function PhasePlanner({
                 </div>
               </div>
               <p className="draft-note">Review this draft before saving. Save phase makes it active.</p>
-              <TemplateDetails phases={phases} phase={assigned} from={fillFrom} />
+              <TemplateDetails phases={phases} phase={assigned} from={fillFrom} academicCalendar={academicCalendar} />
+              {calendarPreview?.affected && <div className="academic-section">
+                <h4>Calendar-adjusted week containing {previewDate}</h4>
+                <WorkloadSummary workload={calendarPreview} />
+              </div>}
+              {lockedCalendarConflicts.length > 0 && <label className="academic-check academic-warning">
+                <input type="checkbox" checked={acceptedCalendarConflict} onChange={(e) => setAcceptedCalendarConflict(e.target.checked)} />
+                Keep {lockedCalendarConflicts.length} locked commitments and show calendar conflicts
+                (first reviewed conflict on {lockedCalendarConflicts[0].day})
+              </label>}
               <div className="review-columns">
                 <div>
                   <h4>Allocated / requested hours</h4>

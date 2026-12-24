@@ -1,3 +1,4 @@
+import { datedPlanningInput } from "./datedSchedule.js";
 import { daysBetween, effortOf, priorityOf } from "./priorityEngine.js";
 import { locked, scheduleConstraints, subjectRequirements } from "./scheduleConstraints.js";
 import { MAX_STUDY_BLOCK_MINUTES, SHORT_STUDY_BLOCK_MINUTES } from "./studyBlocks.js";
@@ -169,7 +170,7 @@ function qualityMetrics(days, rewards, weights, subjectCount, preferred) {
  * and protected sessions. options.weights are subject priorities, separate
  * from preferenceWeights. Weekly targets and deadlines use nominal minutes. */
 export function createScheduleEvaluator(input, asOf, options = {}) {
-  const phase = { ...input, slots: input.slots ?? [] };
+  const phase = datedPlanningInput({ ...input, slots: input.slots ?? [] }, options.academicCalendar, asOf);
   const monday = dateKey(mondayFor(parseDate(asOf)));
   const firstDay = daysBetween(monday, asOf);
   const through = daysBetween(monday, phase.planUntil);

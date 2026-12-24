@@ -6,7 +6,7 @@ import { dateKey, getSchedulePosition } from "./time.js";
 export const SOUND_GRACE_MS = 90_000;
 
 /** Return only usable session boundaries crossed since the last clock tick. */
-export function sessionSoundEvents(phase, previousAt, now, settings = {}) {
+export function sessionSoundEvents(phase, previousAt, now, settings = {}, datedSchedule) {
   const current = Number(now);
   const previous = previousAt == null ? NaN : Number(previousAt);
   if (
@@ -14,7 +14,7 @@ export function sessionSoundEvents(phase, previousAt, now, settings = {}) {
     current <= previous || current - previous > SOUND_GRACE_MS
   ) return [];
 
-  return getSchedulePosition(phase, new Date(current)).events
+  return getSchedulePosition(phase, new Date(current), datedSchedule).events
     .filter((event) => event.actualStart < event.end)
     .flatMap((event) => [
       { kind: "start", at: event.actualStart.getTime(), enabled: settings.sessionStartSound },
@@ -32,21 +32,23 @@ export function sessionSoundEvents(phase, previousAt, now, settings = {}) {
 export function createSessionSoundTracker() {
   let previousAt = null;
   let previousConfig = null;
+  let previousSchedule = null;
   let previouslySuppressed = false;
   const heard = new Set();
   return {
-    tick(phase, now, settings = {}, suppressed = false) {
+    tick(phase, now, settings = {}, suppressed = false, datedSchedule) {
       const config = JSON.stringify([
         phase?.id,
         phase?.slots.map(({ id, day, start, end }) => [id, day, start, end]),
         !!settings.sessionStartSound,
         !!settings.sessionEndSound,
       ]);
-      const events = config === previousConfig
-        ? sessionSoundEvents(phase, previousAt, now, settings)
+      const events = config === previousConfig && datedSchedule === previousSchedule
+        ? sessionSoundEvents(phase, previousAt, now, settings, datedSchedule)
         : [];
       previousAt = Number(now);
       previousConfig = config;
+      previousSchedule = datedSchedule;
       const fresh = events.filter(({ key }) => !heard.has(key));
       for (const { key } of fresh) heard.add(key);
       // Keep recent boundaries to prevent repeats after a small backwards clock change.
