@@ -1,3 +1,4 @@
+import { occursInPhase } from "../lib/time.js";
 import { memo, useRef } from "react";
 import {
   ChevronLeft,
@@ -104,7 +105,7 @@ function WeeklySchedule({
   const monday = mondayFor(selected);
   const days = Array.from({ length: 7 }, (_, i) => shiftDate(monday, i));
   const slots = phase.slots
-    .filter((s) => s.day === mondayIndex(selected))
+    .filter((s) => s.day === mondayIndex(selected) && occursInPhase(phase, selected, s))
     .sort((a, b) => a.start - b.start);
   const completed = slots.filter(
     (slot) => progress[blockKey(phase.id, selected, slot.id)]?.done,

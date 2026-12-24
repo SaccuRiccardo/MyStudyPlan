@@ -13,7 +13,7 @@ import {
   CalendarDays,
   Library,
 } from "lucide-react";
-import { formatClock, displayDate, formatHours } from "../lib/time.js";
+import { phaseForWeek, formatClock, displayDate, formatHours } from "../lib/time.js";
 import { scheduledHours } from "../lib/planner.js";
 
 /** @brief Navigate phases and display local time and marked weekly progress. */
@@ -32,7 +32,7 @@ export default function Sidebar({
   onTheme,
   onBackups,
 }) {
-  const total = activePhase ? scheduledHours(activePhase) : 0;
+  const total = activePhase ? scheduledHours(phaseForWeek(activePhase, now)) : 0;
   const pct = total ? Math.min(100, (hoursDone / total) * 100) : 0;
   return (
     <aside className="sidebar">
@@ -71,6 +71,10 @@ export default function Sidebar({
             >
               <span className="phase-mark" />
               <span className="phase-copy">
+                {p.collection && p.period && <>
+                  <small className="collection-name">{p.collection.name}</small>
+                  <small>{p.period.from} – {p.period.until}</small>
+                </>}
                 <strong>{p.name}</strong>
                 <small>
                   {formatHours(scheduledHours(p))}h / week · {p.subjects.length}{" "}

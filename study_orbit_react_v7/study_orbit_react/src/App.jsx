@@ -1,3 +1,6 @@
+import Collections from "./components/Collections.jsx";
+import { phaseForWeek } from "./lib/time.js";
+import { approveCollection } from "./lib/collections.js";
 import ToolsLibrary from "./components/ToolsLibrary.jsx";
 import SlidesReader from "./components/SlidesReader.jsx";
 import Pomodoro from "./components/Pomodoro.jsx";
@@ -398,8 +401,11 @@ export default function App() {
     }, []);
     setEditor(null);
     dismissed.current.clear();
-    setFollowToday(true);
-    setSelectedDate(dateKey(new Date()));
+    const period = data.phases.find(p => p.id === id)?.period;
+    const today = dateKey(new Date());
+    const outside = period && (today < period.from || today > period.until);
+    setFollowToday(!outside);
+    setSelectedDate(outside ? period.from : today);
   };
   /** @brief Create an isolated phase draft or independent duplicate. */
   const openWizard = (mode) => {
@@ -410,6 +416,8 @@ export default function App() {
       const copy = clone(activePhase);
       if (mode === "duplicate") {
         copy.id = uid();
+        delete copy.collection;
+        delete copy.period;
         copy.name = `${copy.name} — copy`;
         copy.slots.forEach((slot) => {
           slot.id = uid();
@@ -701,6 +709,10 @@ export default function App() {
             ))}
             {view === "focus" && (
               <>
+                <Collections key={activePhase?.id} data={data} active={activePhase} onApprove={(name, phases) => {
+                  change(d => approveCollection(d, name, phases, uid()), ["phases"]);
+                  setNotice("Collection saved. Select a phase to use it.");
+                }} />
                 {!activePhase ? (
                   <div className="empty-dashboard panel">
                     <div className="welcome-icon">
@@ -766,7 +778,7 @@ export default function App() {
                       />
                       <div className="side-stack">
                         <AllocationCard
-                          phase={activePhase}
+                          phase={phaseForWeek(activePhase, parseDate(allocationWeek))}
                           completed={allocationCompletion.bySubject}
                           weekStart={allocationWeek}
                         />

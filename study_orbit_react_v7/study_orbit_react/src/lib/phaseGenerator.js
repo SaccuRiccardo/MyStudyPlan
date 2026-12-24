@@ -1,5 +1,3 @@
-// Scheduling foundation recovered from an interrupted implementation.
-// Not connected to the phase builder or automatic plan updates yet.
 import { daysBetween, priorityOf } from "./priorityEngine.js";
 
 // A common reference week makes the threshold comparable across presets.
@@ -42,7 +40,7 @@ function weekEvents(subjects, from, until) {
   return events.join(", ");
 }
 
-function weeklySnapshots(phase, start, end) {
+function weeklySnapshots(phase, start, end, allocationAt) {
   const count = daysBetween(start, end) + 1;
   if (!Number.isInteger(count) || count < 1 || count > 366)
     throw new RangeError("Choose a date range of 1 to 366 days.");
@@ -61,8 +59,9 @@ function weeklySnapshots(phase, start, end) {
     forecastDeadlines(projected, start, from);
     const scores = projected.map((subject) => priorityOf(subject, from).score);
     const total = scores.reduce((sum, score) => sum + score, 0);
-    const hours = scores.map((score) => total ? REFERENCE_HOURS * score / total : 0);
-    const events = weekEvents(projected, from, until);
+    // Collections already isolate exact event dates and can supply real weekly goals.
+    const hours = allocationAt?.(projected, from) ?? scores.map((score) => total ? REFERENCE_HOURS * score / total : 0);
+    const events = allocationAt ? "" : weekEvents(projected, from, until);
     const reason = events ? `This week · ${events}`
       : previousEvents ? `After ${previousEvents}`
       : offset === 0 ? "Start of the planning period" : "";
@@ -79,8 +78,8 @@ function weeklySnapshots(phase, start, end) {
  * plus PHASE_PENALTY per group. Boundaries with an event reason are mandatory.
  * O(weeks² * subjects) time after snapshots, O(weeks * subjects) space.
  */
-export function segmentWeeks(phase, start, end) {
-  const weeks = weeklySnapshots(phase, start, end);
+export function segmentWeeks(phase, start, end, allocationAt) {
+  const weeks = weeklySnapshots(phase, start, end, allocationAt);
   const costs = [0];
   const starts = [];
   for (let stop = 1; stop <= weeks.length; stop++) {

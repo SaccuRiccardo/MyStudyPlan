@@ -1,5 +1,5 @@
 import { toolsError } from "../src/lib/tools.js";
-import { priorityErrors } from "../src/lib/priorityEngine.js";
+import { daysBetween, priorityErrors } from "../src/lib/priorityEngine.js";
 import { soundSettingsError } from "../src/lib/sessionSounds.js";
 import { backupName, validBackupName } from "../src/lib/backupNames.js";
 import { presetErrors } from "../src/lib/availability.js";
@@ -128,6 +128,13 @@ export function validateState(candidate) {
       invalid("Invalid phase structure.");
     if (phaseIds.has(phase.id)) invalid("Duplicate phase ID.");
     phaseIds.add(phase.id);
+    if (phase.collection !== undefined || phase.period !== undefined) {
+      const { collection, period } = phase;
+      if (typeof collection?.id !== "string" || !collection.id.trim() ||
+          typeof collection.name !== "string" || !collection.name.trim() ||
+          !(daysBetween(period?.from, period?.until) >= 0))
+        invalid("Invalid phase collection or date range.");
+    }
     if (phase.availability && presetErrors(phase.availability).length)
       invalid("Invalid phase availability.");
     if (

@@ -1,3 +1,4 @@
+import { occursInPhase } from "../lib/time.js";
 import CalendarNow from "./CalendarNow.jsx";
 import { memo } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
@@ -34,7 +35,10 @@ function WeekCalendar({ phase, selectedDate, onSelectDate, onOpenSession }) {
   const selected = parseDate(selectedDate || dateKey(new Date()));
   const monday = mondayFor(selected);
   const days = Array.from({ length: 7 }, (_, i) => shiftDate(monday, i));
-  const segments = calendarSegments(phase.slots);
+  const slots = phase.slots.filter(s => occursInPhase(phase, days[s.day], s));
+  const segments = calendarSegments(phase.slots).filter(segment =>
+    occursInPhase(phase, shiftDate(monday, segment.day - segment.dayOffset), segment.slot),
+  );
   const { start, end } = calendarRange();
   const hours = Array.from({ length: (end - start) / 60 + 1 }, (_, i) => start + i * 60);
   const weekLabel = `${monday.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })} – ${days[6].toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}`;
@@ -49,7 +53,7 @@ function WeekCalendar({ phase, selectedDate, onSelectDate, onOpenSession }) {
           <h2 id="weekCalendarTitle">Your week at a glance</h2>
         </div>
         <span className="hours-bubble">
-          {formatHours(scheduledHours(phase))}h
+          {formatHours(scheduledHours({ slots }))}h
         </span>
       </div>
       <div className="calendar-week-controls">
@@ -163,7 +167,7 @@ function WeekCalendar({ phase, selectedDate, onSelectDate, onOpenSession }) {
         </div>
       </div>
       <div className="calendar-legend">
-        {phase.subjects.filter((subject) => phase.slots.some((slot) => slot.subjectId === subject.id)).map((subject) => (
+        {phase.subjects.filter((subject) => slots.some((slot) => slot.subjectId === subject.id)).map((subject) => (
           <span key={subject.id}>
             <i style={{ background: subject.color }} />{subject.name}
           </span>

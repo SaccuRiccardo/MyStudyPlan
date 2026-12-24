@@ -71,6 +71,7 @@ export function getSchedulePosition(phase, now = new Date()) {
   for (let offset = -9; offset <= 10; offset += 1) {
     const base = shiftDate(now, offset);
     for (const slot of phase.slots.filter((s) => s.day === mondayIndex(base))) {
+      if (!occursInPhase(phase, base, slot)) continue;
       events.push({
         slot,
         base,
@@ -117,3 +118,18 @@ export function getSchedulePosition(phase, now = new Date()) {
 /** @brief Identify completion by phase, study date, and block so weeks stay independent. */
 export const blockKey = (phaseId, baseDay, slotId) =>
   `${phaseId}:${dateKey(baseDay)}:${slotId}`;
+
+export function occursInPhase(phase, base, slot) {
+  if (!phase.period) return true;
+  return dateKey(base) >= phase.period.from &&
+    dateKey(shiftDate(base, Math.floor((slot.end - 1) / 1440))) <= phase.period.until;
+}
+
+export function phaseForWeek(phase, date) {
+  if (!phase?.period) return phase;
+  const monday = mondayFor(date);
+  const slots = phase.slots.filter(slot =>
+    occursInPhase(phase, shiftDate(monday, slot.day), slot),
+  );
+  return { ...phase, slots };
+}

@@ -1,0 +1,51 @@
+.collections {
+  padding: 20px;
+  margin-bottom: 16px;
+  overflow-wrap: anywhere;
+}
+.collections summary {
+  cursor: pointer;
+  font-weight: 650;
+  padding: 8px 0;
+}
+.collections p {
+  font-size: 14px;
+  line-height: 1.55;
+}
+.collections article {
+  border-top: 1px solid #8793a859;
+  padding: 18px 0;
+}
+.collection-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  align-items: center;
+  margin: 14px 0;
+}
+.collection-fields label {
+  font-size: 13px;
+  font-weight: 600;
+  max-width: 100%;
+}
+.collection-fields input:not([type="checkbox"]) {
+  display: block;
+  margin-top: 6px;
+  max-width: 100%;
+}
+.collections button:not([class]) {
+  border: 1px solid #8793a859;
+  border-radius: 10px;
+  padding: 9px 14px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.collections button:not([class]):hover {
+  background: #8793a822;
+}
+.phase-copy .collection-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--accent);
+}
