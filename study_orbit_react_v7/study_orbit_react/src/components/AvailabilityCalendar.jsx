@@ -1,7 +1,7 @@
 import { useId, useRef, useState } from "react";
 import { Plus } from "lucide-react";
 import { studyWindows, validWindow } from "../lib/availability.js";
-import { DAYS, formatSlotTime } from "../lib/time.js";
+import { DAYS, formatSlotTime, dateKey, parseDate, shiftDate } from "../lib/time.js";
 import { calendarSegments, visibleRange } from "../lib/weekCalendar.js";
 
 const STEP = 30;
@@ -9,15 +9,16 @@ const MAX_WINDOW = 720;
 const clock = (minute) => minute === 1440 ? "24:00" : formatSlotTime(minute);
 const timeLabel = ({ start, end }) => clock(start) + "–" + clock(end);
 
-export default function AvailabilityCalendar({ windows, onAdd, onEdit, onAddDay }) {
+export default function AvailabilityCalendar({ windows = [], onAdd, onEdit, onAddDay, week, classes = false }) {
   const titleId = useId();
-  const [kind, setKind] = useState("study");
+  const [kind, setKind] = useState(classes ? "class" : "study");
   const [allHours, setAllHours] = useState(false);
   const [selection, setSelection] = useState(null);
   const gesture = useRef(null);
   const segments = calendarSegments(windows.filter(validWindow));
-  const usable = calendarSegments(studyWindows(windows));
-  const { start, end } = allHours ? { start: 0, end: 1440 } : visibleRange(segments);
+  const meetings = classes ? week.meetings : week?.busy || [];
+  const usable = calendarSegments(studyWindows(windows, week?.busy));
+  const { start, end } = allHours ? { start: 0, end: 1440 } : visibleRange([...segments, ...meetings, ...(week?.busy || [])]);
   const hourCount = (end - start) / 60;
   const percent = (minutes) => minutes * 100 / (end - start) + "%";
   const position = (row) => ({ top: percent(row.start - start), height: percent(row.end - row.start) });
@@ -39,7 +40,7 @@ export default function AvailabilityCalendar({ windows, onAdd, onEdit, onAddDay 
   }
 
   function begin(event, day) {
-    if (event.target.closest("button") || event.button !== 0 || !event.isPrimary) return;
+    if (event.target.closest("button, .class-window") || event.button !== 0 || !event.isPrimary) return;
     gesture.current = { pointer: event.pointerId, day, anchor: cellAt(event) };
     event.currentTarget.setPointerCapture(event.pointerId);
     setSelection(rangeAt(event));
@@ -51,25 +52,33 @@ export default function AvailabilityCalendar({ windows, onAdd, onEdit, onAddDay 
   }
 
   return <section className="availability-calendar" aria-labelledby={titleId}>
-    <h4 id={titleId}>Weekly availability calendar</h4>
-    <p className="card-desc">Drag down a day to add a range, or tap to add 30 minutes. Use a day’s + button to enter exact times. Select a window of the active type to edit it below.</p>
+    <h4 id={titleId}>{classes ? "Class calendar" : "Weekly availability calendar"}</h4>
+    {!classes && <p className="card-desc">Drag down a day to add a range, or tap to add 30 minutes. Use a day’s + button to enter exact times. Select a window of the active type to edit it below.</p>}
+    {week && <div className="class-week-controls">
+      <button type="button" className="secondary-button" aria-label="Previous week"
+        onClick={() => week.setWeekDate(dateKey(shiftDate(parseDate(week.dates[0]), -7)))}>‹</button>
+      <label>Week of <input type="date" value={week.dates[0]}
+        onChange={event => { if (event.target.value) week.setWeekDate(event.target.value); }} /></label>
+      <button type="button" className="secondary-button" aria-label="Next week"
+        onClick={() => week.setWeekDate(dateKey(shiftDate(parseDate(week.dates[0]), 7)))}>›</button>
+    </div>}
     <div className="availability-calendar-actions">
-      <div role="group" aria-label="Window type">
+      {!classes && <div role="group" aria-label="Window type">
         <button type="button" className="secondary-button" aria-pressed={kind === "study"}
           onClick={() => setKind("study")}>Study time</button>
         <button type="button" className="secondary-button" aria-pressed={kind === "unavailable"}
           onClick={() => setKind("unavailable")}>Unavailable time</button>
-      </div>
+      </div>}
       <button type="button" className="subtle-button" onClick={() => setAllHours(!allHours)}>
         {allHours ? "Show planned hours" : "Show all 24 hours"}
       </button>
     </div>
-    <div className="availability-calendar-scroll" tabIndex={0} role="region" aria-label="Recurring availability grid">
+    <div className="availability-calendar-scroll" tabIndex={0} role="region" aria-label={classes ? "Class grid" : "Recurring availability grid"}>
       <div className="availability-calendar-grid" style={{ "--availability-height": hourCount * 32 + "px" }}>
         <div className="calendar-corner">Time</div>
         {DAYS.map((day, index) => <button key={day} type="button" className="calendar-day-heading"
-          aria-label={`Add ${day} ${kind === "study" ? "study" : "unavailable"} window`}
-          onClick={() => onAddDay(index, kind)}>{day.slice(0, 3)} <Plus size={12} aria-hidden="true" /></button>)}
+          aria-label={classes ? `Add ${day} class` : `Add ${day} ${kind} window`}
+          onClick={() => onAddDay(index, kind)}>{day.slice(0, 3)} {week?.dates[index].slice(-2)} <Plus size={12} aria-hidden="true" /></button>)}
         <div className="calendar-time-axis" aria-hidden="true" style={{ "--calendar-height": "var(--availability-height)" }}>
           {Array.from({ length: hourCount }, (_, i) => start + i * 60).map(time =>
             <span key={time} style={{ top: percent(time - start) }}>{clock(time)}</span>)}
@@ -94,14 +103,24 @@ export default function AvailabilityCalendar({ windows, onAdd, onEdit, onAddDay 
               aria-label={label} title={label} style={position(row)}
               onClick={() => onEdit(row.slot.id)}>{timeLabel(row)}</button>;
           })}
+          {meetings.filter(row => row.day === index).map(row => {
+            const label = `${row.title} · ${timeLabel(row)}${row.mode === "live" ? "" : " · " + row.mode}`;
+            const Element = classes ? "button" : "span";
+            return <Element key={row.occurrenceId} className={`availability-window class-window ${row.mode}`}
+              title={label} style={position(row)}
+              {...(classes ? { type: "button", "aria-label": "Edit " + label, onClick: () => onEdit(row.id) } : {})}>
+              <strong>{row.title}</strong> {timeLabel(row)} {row.mode !== "live" && row.mode}
+            </Element>;
+          })}
           {selection?.day === index && <span className="availability-selection" style={position(selection)}
             aria-hidden="true">{timeLabel(selection)}</span>}
         </div>)}
       </div>
     </div>
     <div className="calendar-legend">
-      <span><i className="availability-key-study" /> Available for study</span>
-      <span><i className="availability-key-blocked" /> Unavailable</span>
+      {week && <span><i className="class-key" /> {classes ? "Class" : "Live class & travel"}</span>}
+      {!classes && <><span><i className="availability-key-study" /> Available for study</span>
+      <span><i className="availability-key-blocked" /> Unavailable</span></>}
     </div>
   </section>;
 }

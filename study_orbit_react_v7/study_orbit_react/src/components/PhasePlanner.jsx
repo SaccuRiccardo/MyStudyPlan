@@ -1,3 +1,4 @@
+import { lectureWeek, weekDates } from "../lib/lectureWeek.js";
 import LecturePlanner from "./LecturePlanner.jsx";
 import { AcademicTotals } from "./LectureOverview.jsx";
 import { PHASE_TYPES, STUDY_TYPES, isLecture, lectureError, learningTasks } from "../lib/lectures.js";
@@ -33,6 +34,8 @@ import {
 import { useDialog } from "../hooks/useDialog.js";
 import { useEffect, useMemo, useState, useRef } from "react";
 import {
+  BookOpen,
+  GraduationCap,
   X,
   ChevronLeft,
   ChevronRight,
@@ -61,14 +64,14 @@ import {
   uid,
 } from "../lib/planner.js";
 
-const STEPS = [
-  "Availability",
-  "Subjects",
-  "Priorities",
-  "Study needs",
-  "Timetable",
-  "Review",
-];
+const PATHS = {
+  independent: [-1, 0, 1, 2, 3, 4],
+  lecture: [0, "classes", -1, 1, 2, 3, 4],
+};
+const STEP_NAMES = {
+  [-1]: "Availability", 0: "Subjects", classes: "Classes", 1: "Priorities",
+  2: "Study needs", 3: "Timetable", 4: "Review",
+};
 /** @brief Split study-day minutes into a clock input and explicit day offset. */
 function timeParts(value) {
   return {
@@ -77,7 +80,10 @@ function timeParts(value) {
   };
 }
 /** @brief Give each planner step a clear task heading. */
-function title(step) {
+function title(step, lecture) {
+  if (step === "period") return "What kind of period are you planning?";
+  if (step === "classes") return "When are your classes?";
+  if (lecture && step === -1) return "When can you study around classes?";
   if (step === -1) return "When can you study this semester?";
   return [
     "What are you studying?",
@@ -88,9 +94,14 @@ function title(step) {
   ][step];
 }
 /** @brief Explain the decision the user makes at each planner step. */
-function description(step) {
+function description(step, lecture) {
+  if (step === "period") return "Choose a starting point for this phase. You can change it later.";
+  if (lecture && step === 2) return "Set goals for independent work outside class. Fill timetable uses your study windows and accounts for dated classes.";
+  if (lecture && step === 0) return "Add the courses you attend and any other subjects you want to study.";
+  if (step === "classes") return "Choose a course, then drag over its hours or use + for exact times. Select a class to edit it.";
+  if (lecture && step === -1) return "Draw your weekly study time. Live classes and travel take priority on the dates they occur.";
   if (step === -1)
-    return "Start with a saved preset or build a week from scratch. Reserve non-study commitments as unavailable time. You can change these constraints later.";
+    return "Mark your weekly study time and block other commitments, or choose a saved preset.";
   return [
     "Add any course, project or regular study activity. Choose from your library or add a new subject. Renaming a subject updates its name everywhere.",
     "Set cognitive effort, exam dates and deadlines. Higher priorities receive more suggested time.",
@@ -157,8 +168,14 @@ export default function PhasePlanner({
     return copyAvailabilityRows({ ...phase, planningMode: "flexible" });
   });
   const [acceptedCalendarConflict, setAcceptedCalendarConflict] = useState(false);
-  const [step, setStep] = useState(manageLectures ? 0 : ["duplicate", "recommendation"].includes(mode) ? 4 : -1);
-  const [visited, setVisited] = useState(mode === "create" ? -1 : 4);
+  const lecture = isLecture(draft);
+  const steps = lecture ? PATHS.lecture : PATHS.independent;
+  const [step, setStep] = useState(manageLectures ? "classes" :
+    ["duplicate", "recommendation"].includes(mode) ? 4 : mode === "create" ? "period" : steps[0]);
+  const choosing = step === "period";
+  const stepIndex = steps.indexOf(step);
+  const stepName = id => lecture && id === -1 ? "Study time" : STEP_NAMES[id];
+  const [visited, setVisited] = useState(mode === "create" ? 0 : steps.length - 1);
   const [subjectText, setSubjectText] = useState("");
   const [presetNotice, setPresetNotice] = useState("");
   const [error, setError] = useState("");
@@ -167,6 +184,13 @@ export default function PhasePlanner({
   const [fillNotice, setFillNotice] = useState("");
   const [filling, setFilling] = useState(false);
   const asOf = dateKey(new Date());
+  const [classOptions, setClassOptions] = useState({ weekly: true });
+  const [weekDate, setWeekDate] = useState(() => {
+    const date = previewDate || asOf;
+    return draft.period && (date < draft.period.from || date > draft.period.until) ? draft.period.from : date;
+  });
+  const week = useMemo(() => lecture && (step === "classes" || step === -1)
+    ? { ...lectureWeek(draft, weekDates(weekDate)), setWeekDate } : null, [lecture, step, draft, weekDate]);
   const [fillFrom, setFillFrom] = useState(() => dateKey(mondayFor(manageLectures && previewDate ? parseDate(previewDate) : new Date())));
   const effortLabel = (subject) => draft.smartPlanning
     ? `Effort ${effortOf(subject)}/10 · Priority ${priorityOf(subject, asOf).score.toFixed(2)}`
@@ -351,7 +375,7 @@ export default function PhasePlanner({
       }[status];
       setDraft(copyAvailabilityRows(next));
       setStep(3);
-      setVisited((value) => Math.max(3, value));
+      setVisited((value) => Math.max(steps.indexOf(3), value));
       setFillNotice(
         [
           `Scheduled ${formatHours(scheduledHours(next))}h from ${fillFrom}. Kept ${preserved.length} manual or locked session${preserved.length === 1 ? "" : "s"}.`,
@@ -370,12 +394,13 @@ export default function PhasePlanner({
   };
   /** @brief Validate each wizard stage and save only a consistent final plan. */
   const goNext = () => {
-    if (step >= 0 && academicIssue) return setError(academicIssue);
+    if (step !== 0 && academicIssue) return setError(academicIssue);
     if (step === 1 && priorityErrors(draft).length)
       return setError(priorityErrors(draft)[0]);
     if (step === -1) {
       const errors = presetErrors(draft.availability);
       if (errors.length) return setError(errors[0]);
+      if (lecture && mode === "create" && visited < steps.indexOf(2)) setFillFrom(week.dates[0]);
       setDraft((current) => copyAvailabilityRows(current));
     }
     if (step === 0 && subjectText.trim()) return setError("Add the typed subject or clear its name before continuing.");
@@ -404,27 +429,42 @@ export default function PhasePlanner({
       onSave({ ...saved, totalTarget: targetSum(saved) });
       return;
     }
-    setStep((value) => value + 1);
-    setVisited((value) => Math.max(value, step + 1));
+    setStep(steps[stepIndex + 1]);
+    setVisited((value) => Math.max(value, stepIndex + 1));
     setError("");
   };
   const assigned = useMemo(() => assignedTimetable(draft), [draft]);
   const academicIssue = lectureError(assigned);
   const studyChanges = useMemo(() => step === 4 && !academicIssue && isLecture(assigned)
     ? changedStudy(assigned, academicCalendar) : [], [step, academicIssue, assigned, academicCalendar]);
-  const calendarPreview = step === 4 && !academicIssue && previewDate && academicCalendar
-    ? previewCalendarWeek(assigned, academicCalendar, previewDate) : null;
-  const lockedCalendarConflicts = useMemo(() => step === 4 && !academicIssue && previewDate && academicCalendar
-    ? calendarConflicts([assigned], academicCalendar, null, previewDate) : [],
-    [assigned, academicCalendar, previewDate, step]);
+  const reviewDate = lecture && mode === "create" ? fillFrom || previewDate : previewDate;
+  const calendarPreview = step === 4 && !academicIssue && reviewDate && academicCalendar
+    ? previewCalendarWeek(assigned, academicCalendar, reviewDate) : null;
+  const lockedCalendarConflicts = useMemo(() => step === 4 && !academicIssue && reviewDate && academicCalendar
+    ? calendarConflicts([assigned], academicCalendar, null, reviewDate) : [],
+    [assigned, academicCalendar, reviewDate, step, academicIssue]);
   const actual = hoursBySubject(assigned);
   const issues = flexibleErrors({ ...assigned, name: draft.name || "Draft" });
   const warnings = planningWarnings(assigned);
-  const capacity = availableHours(draft.availability.windows);
+  const capacity = useMemo(() => availableHours(draft.availability.windows,
+    lecture && (step === 2 || step === 3) ? lectureWeek(draft, weekDates(fillFrom || asOf)).busy : []),
+    [lecture, step, draft, fillFrom, asOf]);
+  function choosePeriod(type) {
+    if (draft.academicType !== type) {
+      update(phase => {
+        phase.academicType = type;
+        if (isLecture(phase)) phase.learningPolicy ??= {};
+      });
+      setVisited(mode === "create" ? 0 : PATHS[type].length - 1);
+      if (mode === "create") setFillFrom(dateKey(mondayFor(new Date())));
+    }
+    setStep(PATHS[type][0]);
+    setError("");
+  }
   return (
     <div className="dialog-backdrop planner-backdrop">
       <section
-        className="planner-dialog"
+        className={`planner-dialog${choosing ? " period-dialog" : ""}`}
         ref={dialogRef}
         role="dialog"
         aria-modal="true"
@@ -432,7 +472,7 @@ export default function PhasePlanner({
       >
         <div className="planner-header">
           <div>
-            <span className="dialog-caption">Draft · Step {step + 2} of {STEPS.length} · {STEPS[step + 1]}</span>
+            <span className="dialog-caption">{choosing ? "Study planner" : `${PHASE_TYPES[draft.academicType]} · Step ${stepIndex + 1} of ${steps.length} · ${stepName(step)}`}</span>
             <h2 id="plannerHeading">
               {mode === "recommendation" ? "Review suggested hours" : mode === "edit"
                 ? "Edit study phase"
@@ -450,49 +490,57 @@ export default function PhasePlanner({
             <X size={20} />
           </button>
         </div>
-        <div className="step-navigation">
-          {STEPS.map((name, index) => (
+        {!choosing && <div className="step-navigation" style={{ gridTemplateColumns: `repeat(${steps.length}, minmax(0, 1fr))` }}>
+          {steps.map((id, index) => (
             <button
-              key={name}
-              aria-current={index - 1 === step ? "step" : undefined}
+              key={id}
+              aria-current={id === step ? "step" : undefined}
               type="button"
-              disabled={filling || index - 1 > visited}
-              className={index - 1 === step ? "active" : ""}
+              disabled={filling || index > visited}
+              className={id === step ? "active" : ""}
               onClick={() => {
-                if (step === -1 && index > 0) {
+                if (index > stepIndex && step === 0 && !draft.subjects.length)
+                  return setError("Add at least one subject.");
+                if (index > stepIndex && step === "classes" && academicIssue) return setError(academicIssue);
+                if (step === -1 && index > stepIndex) {
                   const errors = presetErrors(draft.availability);
                   if (errors.length) return setError(errors[0]);
                   setDraft((current) => copyAvailabilityRows(current));
                 }
-                setStep(index - 1);
+                setStep(id);
                 setError("");
               }}
             >
               <span>{index + 1}</span>
-              <strong>{name}</strong>
+              <strong>{stepName(id)}</strong>
             </button>
           ))}
-        </div>
+        </div>}
         <div key={step} className="planner-content" inert={filling}>
           <div className="step-heading">
-            <h3 tabIndex={-1} ref={stepTitle}>{title(step)}</h3>
-            <p>{description(step)}</p>
+            <h3 tabIndex={-1} ref={stepTitle}>{title(step, lecture)}</h3>
+            <p>{description(step, lecture)}</p>
           </div>
+          {choosing && <div className="period-options">
+            <button type="button" onClick={() => choosePeriod("lecture")}>
+              <GraduationCap size={30} />
+              <strong>{PHASE_TYPES.lecture}</strong>
+              <span>Build your class calendar, then choose when to study around lectures and travel.</span>
+              <b>Subjects → Classes → Study time</b>
+            </button>
+            <button type="button" onClick={() => choosePeriod("independent")}>
+              <BookOpen size={30} />
+              <strong>{PHASE_TYPES.independent}</strong>
+              <span>{draft.lectures?.length
+                ? "Keep your subjects and study windows. Saved classes stay inactive until you switch back."
+                : "Plan revision or exam preparation with a weekly schedule you control."}</span>
+              <b>Availability → Subjects → Priorities</b>
+            </button>
+          </div>}
           {step === -1 && (
             <>
-              <div className="academic-fields">
-                <label>Academic period
-                  <select aria-label="Academic period" value={draft.academicType}
-                    onChange={event => update(phase => {
-                      phase.academicType = event.target.value;
-                      if (isLecture(phase)) phase.learningPolicy ??= {};
-                    })}>
-                    {Object.entries(PHASE_TYPES).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
-                  </select>
-                </label>
-                <p>{isLecture(draft) ? "Set study windows here. Add classes and learning tasks in Subjects."
-                  : "Plan independent study using subject priorities, exams and deadlines."}</p>
-              </div>
+              <details className="lecture-row" open={!!initialPreset}>
+              <summary>Study presets and notes</summary>
               <div className="preset-bar">
                 <label>
                   Use a saved preset
@@ -566,15 +614,6 @@ export default function PhasePlanner({
                   placeholder="Keep weekends light; university hours may change…"
                 />
               </label>
-              <AvailabilityEditor
-                visual
-                windows={draft.availability.windows}
-                onChange={(windows) =>
-                  update((phase) => {
-                    phase.availability.windows = windows;
-                  })
-                }
-              />
               <div className="edit-buttons">
                 <button
                   onClick={() => {
@@ -594,6 +633,9 @@ export default function PhasePlanner({
                   {presetNotice}
                 </p>
               )}
+              </details>
+              <AvailabilityEditor visual week={week} windows={draft.availability.windows}
+                onChange={windows => update(phase => { phase.availability.windows = windows; })} />
             </>
           )}
           {step === 0 && (
@@ -737,8 +779,6 @@ export default function PhasePlanner({
                   </div>
                 ))}
               </div>
-              {isLecture(draft) && draft.subjects.length > 0 && <LecturePlanner
-                phase={assigned} update={update} calendar={academicCalendar} blocks={blocks} journal={journal} startOpen={startLearning} date={previewDate || asOf} />}
               {!draft.subjects.length && (
                 <p className="empty-small">
                   Your subject list is empty. Start with one course.
@@ -746,6 +786,9 @@ export default function PhasePlanner({
               )}
             </>
           )}
+          {step === "classes" && <LecturePlanner
+            phase={assigned} update={update} calendar={academicCalendar} blocks={blocks} journal={journal}
+            week={week} options={classOptions} setOptions={setClassOptions} startOpen={startLearning} date={previewDate || asOf} />}
           {step === 1 && (
             <>
               <div className="edit-buttons" role="group" aria-label="Planning method">
@@ -806,7 +849,7 @@ export default function PhasePlanner({
             <>
               <div className="hours-metrics">
                 <div className="hours-figure">
-                  <span>Usable study time</span>
+                  <span>{lecture ? "Study time · week of " + weekDates(fillFrom || asOf)[0] : "Usable study time"}</span>
                   <strong>{formatHours(capacity)}h</strong>
                 </div>
                 <div className="hours-figure">
@@ -1166,12 +1209,12 @@ export default function PhasePlanner({
               {academicIssue && <p role="alert">{academicIssue}</p>}
               {isLecture(draft) && calendarPreview && <>
                 <AcademicTotals workload={calendarPreview} />
-                <p>{learningTasks(assigned).filter(task => !assigned.placements?.some(row => row.id === task.id)).length} unscheduled tasks or recordings. Review times in Subjects.</p>
+                <p>{learningTasks(assigned).filter(task => !assigned.placements?.some(row => row.id === task.id)).length} unscheduled tasks or recordings. Review times in Classes.</p>
               </>}
               <p className="draft-note">Review this draft before saving. Save phase makes it active.</p>
               <TemplateDetails phases={phases} phase={assigned} from={fillFrom} academicCalendar={academicCalendar} />
               {calendarPreview?.affected && <div className="academic-section">
-                <h4>Calendar-adjusted week containing {previewDate}</h4>
+                <h4>Calendar-adjusted week containing {reviewDate}</h4>
                 <WorkloadSummary workload={calendarPreview} />
               </div>}
               {studyChanges.length > 0 && <details className="lecture-row">
@@ -1268,7 +1311,7 @@ export default function PhasePlanner({
             </>
           )}
         </div>
-        <div className="planner-footer">
+        {!choosing && <div className="planner-footer">
           {filling && (
             <span role="status">Searching timetable combinations…</span>
           )}
@@ -1282,12 +1325,12 @@ export default function PhasePlanner({
             <button
               className="secondary-button"
               onClick={() => {
-                setStep((s) => Math.max(-1, s - 1));
+                setStep(stepIndex === 0 ? "period" : steps[stepIndex - 1]);
                 setError("");
               }}
-              disabled={filling || step === -1}
+              disabled={filling}
             >
-              <ChevronLeft size={15} /> Back
+              <ChevronLeft size={15} /> {stepIndex === 0 ? "Period type" : "Back"}
             </button>
             <button
               className="primary-button"
@@ -1298,12 +1341,12 @@ export default function PhasePlanner({
                 "Save phase"
               ) : (
                 <>
-                  Continue <ChevronRight size={15} />
+                  {lecture && stepIndex < 3 ? "Next: " + stepName(steps[stepIndex + 1]) : "Continue"} <ChevronRight size={15} />
                 </>
               )}
             </button>
           </div>
-        </div>
+        </div>}
       </section>
     </div>
   );

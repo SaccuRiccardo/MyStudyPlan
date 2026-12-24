@@ -11,7 +11,7 @@ import TimeRange from "./TimeRange.jsx";
 import AvailabilityCalendar from "./AvailabilityCalendar.jsx";
 
 /** @brief Edit subject-free study windows and recurring constraints without imposing a weekly total. */
-export default function AvailabilityEditor({ windows, onChange, visual = false }) {
+export default function AvailabilityEditor({ windows, onChange, visual = false, week }) {
   const rows = useRef(new Map());
   const [rowOrder, setRowOrder] = useState(null);
   const orderedWindows = [...windows].sort(
@@ -34,7 +34,7 @@ export default function AvailabilityEditor({ windows, onChange, visual = false }
   }
   const addWindow = (day, kind, focus = false) => {
     const range = nextAvailabilityRange(
-      windows,
+      week && kind === "study" ? [...windows, ...week.busy] : windows,
       day,
       kind === "study" ? 120 : 60,
     );
@@ -66,16 +66,17 @@ export default function AvailabilityEditor({ windows, onChange, visual = false }
     <div className="availability-editor">
       <div className="capacity-banner">
         <strong>
-          {formatHours(availableHours(windows))}h available / week
+          {formatHours(availableHours(windows, week?.busy))}h {week ? "available this week" : "available / week"}
         </strong>
         <span>
-          This follows your actual windows, not a required target. Unavailable
-          time is subtracted automatically.
+          {week ? "Study windows repeat weekly. Class and travel time is deducted for the week shown." :
+          <>This follows your actual windows, not a required target. Unavailable
+          time is subtracted automatically.</>}
         </span>
       </div>
-      {visual && <AvailabilityCalendar windows={windows} onAdd={add} onEdit={focusWindow}
+      {visual && <AvailabilityCalendar week={week} windows={windows} onAdd={add} onEdit={focusWindow}
         onAddDay={(day, kind) => addWindow(day, kind, true)} />}
-      {DAYS.map((day, index) => (
+      {DAYS.map((day, index) => visual && !windows.some(row => row.day === index) ? null : (
         <section className="day-editor" key={day}>
           <div className="day-editor-title">
             <strong>{day}</strong>
@@ -127,7 +128,7 @@ export default function AvailabilityEditor({ windows, onChange, visual = false }
                   >
                     <option value="study">Study time</option>
                     <option value="unavailable">
-                      Unavailable / university
+                      Unavailable
                     </option>
                   </select>
                 </label>
@@ -171,13 +172,13 @@ export default function AvailabilityEditor({ windows, onChange, visual = false }
           </div>
         </section>
       ))}
-      <p className="hint-block">
+      {!visual && <p className="hint-block">
         Rows stay in place while you edit; they sort by start time when you
         leave a completed row. New rows start at the previous period’s end. A
         Tuesday 01:00 session can belong to Monday: set its times to +1 day in
         Monday’s plan. Use separate windows to leave breaks. Changing university
         hours only requires editing the blocked time.
-      </p>
+      </p>}
     </div>
   );
 }

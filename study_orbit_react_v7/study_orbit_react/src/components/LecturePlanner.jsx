@@ -1,3 +1,4 @@
+import AvailabilityCalendar from "./AvailabilityCalendar.jsx";
 import { useState } from "react";
 import { uid } from "../lib/planner.js";
 import { dateKey, formatSlotTime, parseDate, shiftDate } from "../lib/time.js";
@@ -6,7 +7,8 @@ import LearningReview from "./LearningReview.jsx";
 import { taskStatus } from "../lib/learningPlan.js";
 import { createDatedSchedule } from "../lib/datedSchedule.js";
 
-const timeLabel = slot => formatSlotTime(slot.start) + "–" + formatSlotTime(slot.end);
+const clock = minute => Number.isInteger(minute) ? (minute === 1440 ? "24:00" : formatSlotTime(minute)) : "…";
+const timeLabel = slot => clock(slot.start) + "–" + clock(slot.end);
 const attendance = { live: "Attend live", recording: "Watch recording", skip: "Skip optional meeting" };
 
 function Choice({ label, value, options, change, disabled }) {
@@ -24,8 +26,8 @@ function Timing({ row, patch, prefix = "" }) {
   return <>
     <Field type="date" label={prefix + "Meeting date"} value={row.date} change={date => patch({ date })} />
     {["start", "end"].map(key => <Field key={key} type="time" label={prefix + (key === "start" ? "Starts" : "Ends")}
-      value={Number.isInteger(row[key]) ? formatSlotTime(row[key]) : ""}
-      change={time => patch({ [key]: time ? Number(time.slice(0, 2)) * 60 + Number(time.slice(3)) : null })} />)}
+      value={row[key] === 1440 ? "00:00" : Number.isInteger(row[key]) ? formatSlotTime(row[key]) : ""}
+      change={time => patch({ [key]: key === "end" && time === "00:00" ? 1440 : time ? Number(time.slice(0, 2)) * 60 + Number(time.slice(3)) : null })} />)}
     <Choice label={prefix + "Attendance"} options={attendance} value={row.mode} change={mode => patch({ mode })} />
   </>;
 }
@@ -40,12 +42,14 @@ function CommonFields({ item, subjects, patch, recorded }) {
   </>;
 }
 
-function MeetingEditor({ row, subjects, patch, remove, recorded }) {
+function MeetingEditor({ expanded, toggle, row, subjects, patch, remove, recorded }) {
   const dates = lectureDates(row);
   const changes = row.changes || [];
   const free = dates.find(date => !changes.some(change => change.original === date));
-  return <details open className="lecture-row">
-    <summary>{row.title} · {subjects[row.subjectId]} · {row.date} · {attendance[row.mode]}</summary>
+  return <details id={"meeting-" + row.id} open={expanded} className="lecture-row">
+    <summary onClick={event => { event.preventDefault(); toggle(); }}>
+      {row.title}{row.title !== subjects[row.subjectId] && " · " + subjects[row.subjectId]} · {row.date} · {timeLabel(row)} {row.weekly && "· Weekly through " + row.until} · {attendance[row.mode]}
+    </summary>
     <div className="academic-fields">
       <CommonFields recorded={recorded} item={row} subjects={subjects} patch={patch} />
       <Choice label="Class type" options={CLASS_TYPES} value={row.activity} change={activity => patch({ activity })} />
@@ -117,13 +121,35 @@ function TaskFields({ task, phase, subjects, patch, remove, recorded }) {
   </>;
 }
 
-export default function LecturePlanner({ phase, update, calendar, blocks, journal, date, startOpen }) {
+export default function LecturePlanner({ phase, update, calendar, blocks, journal, date, startOpen, week, options, setOptions }) {
   const today = dateKey(new Date());
   const [from, setFrom] = useState(startOpen ? today : [today, phase.period?.from || date].sort().at(-1));
   const [until, setUntil] = useState(startOpen ? dateKey(shiftDate(parseDate(from), 6)) :
     phase.period?.until || dateKey(shiftDate(parseDate(from), 27)));
   const subjects = Object.fromEntries(phase.subjects.map(item => [item.id, item.name]));
-  const subjectId = phase.subjects[0]?.id;
+  const { course, weekly } = options;
+  const subjectId = subjects[course] ? course : phase.subjects.find(item => item.kind !== "flexible")?.id || phase.subjects[0]?.id;
+  const [selected, setSelected] = useState(null);
+  const repeatEnd = options.repeatEnd ?? phase.period?.until ?? dateKey(shiftDate(parseDate(week.dates[0]), 27));
+  const [notice, setNotice] = useState("");
+  function showClass(id) {
+    setSelected(id);
+    requestAnimationFrame(() => document.getElementById("meeting-" + id)?.scrollIntoView({ block: "nearest" }));
+  }
+  function addClass({ day, start, end }, expand = false) {
+    if (!subjectId) return setNotice("Add a course in Subjects first.");
+    const date = week.dates[day];
+    if (phase.period && (date < phase.period.from || date > phase.period.until))
+      return setNotice("Choose a date in this phase: " + phase.period.from + " to " + phase.period.until + ".");
+    const row = { id: uid(), subjectId, title: subjects[subjectId], activity: "lecture", date, weekly,
+      ...(weekly && { until: repeatEnd }), start, end, before: 0, after: 0, mandatory: true, mode: "live" };
+    if (!lectureDates(row).length)
+      return setNotice("Choose a repeat end within a year, on or after the first class.");
+    setNotice("");
+    if (weekly) setOptions({ ...options, repeatEnd });
+    update(draft => { (draft.lectures ??= []).push(row); });
+    if (expand) showClass(row.id);
+  }
   const issue = lectureError(phase);
   const logged = Object.keys(blocks).filter(key => key.startsWith(phase.id + ":"));
   const tasks = issue ? [] : learningTasks(phase);
@@ -154,16 +180,22 @@ export default function LecturePlanner({ phase, update, calendar, blocks, journa
     });
   }
   return <section className="lecture-planner academic-section">
-    <h3>Classes and learning tasks</h3>
-    <p>Enter classes separately from study availability. Travel reserves time without adding academic hours. For a recording, choose Watch recording and review a viewing time below.</p>
-    {(phase.lectures || []).map(row => <MeetingEditor key={row.id} row={row} subjects={subjects}
+    <div className="academic-fields class-options">
+      <Choice label="Course for new classes" options={subjects} value={subjectId} change={course => setOptions({ ...options, course })} />
+      <label className="academic-check"><input type="checkbox" checked={weekly}
+        onChange={event => setOptions({ ...options, weekly: event.target.checked })} />Repeat weekly</label>
+      {weekly && <Field type="date" label="Repeat new classes through" value={repeatEnd} change={repeatEnd => setOptions({ ...options, repeatEnd })} />}
+    </div>
+    {notice && <p role="alert" className="academic-warning">{notice}</p>}
+    <AvailabilityCalendar classes week={week} onAdd={addClass} onEdit={showClass}
+      onAddDay={day => addClass({ day, start: 540, end: 600 }, true)} />
+    <p>Each series starts on the selected day. Open a class to change attendance, travel or individual dates.</p>
+    {issue && <p role="alert" className="academic-warning">{issue}</p>}
+    {(phase.lectures || []).map(row => <MeetingEditor key={row.id} expanded={selected === row.id} toggle={() => setSelected(selected === row.id ? null : row.id)} row={row} subjects={subjects}
       recorded={logged.some(key => key.includes(":class@" + row.id + "@") || key.includes(":task@watch@" + row.id + "@"))}
       patch={patch => edit("lectures", row.id, patch)} remove={() => remove("lectures", row.id)} />)}
-    <button disabled={!subjectId} className="secondary-button" onClick={() => {
-      const id = uid();
-      update(draft => { (draft.lectures ??= []).push({ id, subjectId, title: "Lecture", activity: "lecture",
-        date: from, weekly: false, start: 540, end: 600, before: 0, after: 0, mandatory: true, mode: "live" }); });
-    }}>Add class</button>
+    <details className="lecture-row" open={startOpen || !!phase.learningTasks?.length || !!tasks.length}>
+      <summary>Learning tasks, recordings and workload settings</summary>
     {(phase.learningTasks || []).map(task => <TaskEditor key={task.id} task={task} subjects={subjects} phase={phase}
       recorded={logged.some(key => key.endsWith(":task@" + task.id))}
       patch={patch => edit("learningTasks", task.id, patch)} remove={() => remove("learningTasks", task.id)} />)}
@@ -185,7 +217,6 @@ export default function LecturePlanner({ phase, update, calendar, blocks, journa
       </div>
     </details>
 
-    {issue && <p role="alert" className="academic-warning">{issue}</p>}
     {!!tasks.length && <>
       <h4>Recording and task schedule</h4>
       {tasks.map(task => {
@@ -215,5 +246,6 @@ export default function LecturePlanner({ phase, update, calendar, blocks, journa
     </>}
     <LearningReview phase={phase} calendar={calendar} update={update} blocks={blocks} journal={journal}
       from={from} until={until} setFrom={setFrom} setUntil={setUntil} issue={issue} startOpen={startOpen} />
+    </details>
   </section>;
 }

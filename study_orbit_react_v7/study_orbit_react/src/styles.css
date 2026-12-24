@@ -817,3 +817,41 @@ body:has(.dialog-backdrop) { overflow: hidden; }
 .calendar-session-picker .secondary-button { text-align: left; }
 .availability-lane[data-kind="study"] .availability-window.unavailable,
 .availability-lane[data-kind="unavailable"] .availability-window.study { pointer-events: none; }
+
+.class-options {
+  background: var(--card-muted); border: 1px solid var(--line); border-radius: 12px;
+  padding: 14px; align-items: center;
+}
+.class-week-controls, .class-week-controls label {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: 13px;
+}
+.class-week-controls { margin: 10px 0; }
+.class-week-controls .secondary-button { margin: 0; padding: 5px 12px; font-size: 18px; }
+.class-week-controls input { width: auto; min-width: 0; }
+.availability-lane .class-window, .calendar-legend .class-key {
+  background: color-mix(in srgb, #159787 20%, var(--card));
+  border: 1px solid #159787; border-inline-start-width: 3px;
+}
+.availability-lane .class-window {
+  z-index: 2; white-space: normal; overflow-wrap: anywhere; line-height: 14px;
+}
+.availability-lane span.class-window { cursor: default; }
+.availability-lane .class-window:not(.live) { border-style: dashed; background: var(--card-muted); }
+.availability-lane { touch-action: pan-x; }
+
+.planner-dialog.period-dialog { width: min(810px, 100%); }
+.period-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.period-options button {
+  display: grid; grid-template-rows: auto auto 1fr auto; text-align: left; gap: 14px;
+  padding: clamp(16px, 3vw, 26px); background: var(--card-muted); border: 1px solid var(--line);
+  color: var(--text); border-radius: 16px; white-space: normal;
+}
+.period-options button:is(:hover, :focus-visible) { border-color: var(--accent); background: var(--accent-soft); }
+.period-options strong { font-size: 19px; }
+.period-options span { color: var(--muted); font-weight: 400; line-height: 1.5; font-size: 14px; }
+.period-options svg, .period-options b { color: var(--accent); }
+.period-options b { font-size: 12px; }
+@media (max-width: 600px) {
+  .period-options { grid-template-columns: 1fr; gap: 10px; }
+  .period-options button { gap: 8px; }
+}

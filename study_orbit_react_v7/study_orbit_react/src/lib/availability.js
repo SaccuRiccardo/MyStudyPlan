@@ -133,8 +133,8 @@ export function studyWindows(windows, commitments = []) {
 }
 
 /** @brief Calculate usable hours, not the sum of overlapping or blocked windows. */
-export function availableHours(windows) {
-  return studyWindows(windows).reduce(
+export function availableHours(windows, commitments = []) {
+  return studyWindows(windows, commitments).reduce(
     (sum, window) => sum + (window.end - window.start) / 60,
     0,
   );

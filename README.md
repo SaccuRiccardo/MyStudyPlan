@@ -217,6 +217,21 @@ scheduled hours, not measured study time or effort-weighted points. A fully comp
 partial timetable still shows any goal hours that have not been scheduled.
 
 
+## Choose a study period
+
+- **Lecture Period** starts with **Subjects**. In **Classes**, pick a course and
+  drag over a day, or use **+** for exact times. Check the end date for weekly
+  classes or turn off repetition for a single meeting. Select a class to edit
+  travel, attendance or individual dates. In **Study time**, draw recurring
+  study windows around the live classes shown for the selected week. Use the
+  week controls to see how changes affect available hours.
+- **Independent Study Period** starts with **Availability**, then **Subjects**.
+  This path skips the class calendar and uses your weekly study windows.
+
+Use **Period type** on the first step to change paths. Both paths continue
+with priorities, study goals, the timetable and a final review. Study presets
+contain weekly windows and notes. Class dates stay with their phase.
+
 ## Manual or suggested planning
 
 Continue through the phase builder to enter your own weekly-hour goals and add
