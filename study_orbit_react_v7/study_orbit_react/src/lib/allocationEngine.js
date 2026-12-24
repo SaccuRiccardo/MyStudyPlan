@@ -87,7 +87,11 @@ export function requiredBy(phase, subject, asOf) {
   return [...due.keys()].sort().map((date) => {
     const cutoff = (daysBetween(base, date) + 1) * DAY;
     hours += due.get(date);
-    return { date, cutoff, hours, lockedHours: minutesOf(fixed, subject.id, from, cutoff) / 60 };
+    // Project placements have already been removed from the Fill windows.
+    // Deduct their on-time minutes once from each cumulative requirement.
+    const projects = minutesOf(phase.datedWorkload?.projects || [], subject.id, from,
+      Math.min(cutoff, cutoffMinutes(subject, asOf)));
+    return { date, cutoff, hours: Math.max(0, hours - projects / 60), lockedHours: minutesOf(fixed, subject.id, from, cutoff) / 60 };
   });
 }
 
@@ -102,7 +106,8 @@ export function weeklyLimitErrors(subject) {
 }
 
 /** Check assigned nominal hours independently of advisory targets or search results. */
-export function boundsErrors(phase, asOf) {
+export function boundsErrors(phase, asOf, academicCalendar) {
+  if (phase.academicType === "lecture") phase = datedPlanningInput(phase, academicCalendar, asOf);
   const errors = [];
   const from = daysBetween(monday(asOf), asOf) * DAY;
   for (const subject of phase.subjects) {

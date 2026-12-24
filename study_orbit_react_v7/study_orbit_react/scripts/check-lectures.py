@@ -109,9 +109,59 @@ with tempfile.TemporaryDirectory() as root, ExitStack() as cleanup:
     page.locator(".weekly-schedule .class-session .session-subject").click()
     assert page.get_by_label("Academic activity").input_value() == "lecture"
     fill("What I studied / did today", "A basis for the image")
+    page.locator(".feedback-fields summary").click()
+    page.get_by_label("Understanding", exact=True).select_option("unclear")
+    page.get_by_label("Unresolved concepts", exact=True).select_option("open")
+    fill("Actual minutes", "55")
+    fill("Perceived effort (1–10)", "6")
     click("Save study log")
     page.locator(".diary-save-message").wait_for()
     click("Focus")
+    assert "unresolved concepts" in page.locator(".today-learning").inner_text()
+    before = page.request.get(api + "/state").json()
+    assert next(iter(before["journal"].values()))["feedback"]["actualMinutes"] == 55
+    assert len(before["phases"][0]["placements"]) == 2
+    click("Review learning plan")
+    review = planner.locator(".learning-review")
+    review.locator(".learning-suggestion").first.wait_for()
+    assert "Post-lecture consolidation" in review.inner_text()
+    assert "Retrieval practice" in review.inner_text()
+    review.locator("summary").first.click()
+    fill("Minimum days between reviews", "2")
+    fill("Break between activities (min)", "12")
+    fill("Lighter first day (study minutes)", "30")
+    click("Suggest learning plan")
+    assert "30/30 min of study" in review.inner_text()
+    fill("Lighter first day (study minutes)", "90")
+    for width in [320, 390, 1280]:
+        page.set_viewport_size({"width": width, "height": 800})
+        fits()
+        assert planner.locator(".planner-content").evaluate("el => el.scrollWidth <= el.clientWidth + 1")
+    review.get_by_role("button", name="Try later").first.click()
+    assert "deferred by you" in review.inner_text()
+    click("Undo delays (1)")
+    review.locator(".learning-suggestion").filter(has_text="Post-lecture consolidation").first.get_by_role(
+        "button", name="Reject activity").click()
+    assert "Undo rejections (1)" in review.inner_text()
+    assert not review.locator(".learning-suggestion").filter(has_text="Post-lecture consolidation").count()
+    click("Dismiss suggestions")
+    untouched = page.request.get(api + "/state").json()
+    for key in ["phases", "blocks", "journal"]:
+        assert untouched[key] == before[key]
+    click("Suggest learning plan")
+    click("Accept times into draft")
+    assert page.request.get(api + "/state").json()["phases"] == before["phases"]
+    planner.locator(".step-navigation button").last.click()
+    click("Save phase")
+    page.locator(".lecture-overview").wait_for()
+    saved()
+    after = page.request.get(api + "/state").json()
+    assert after["blocks"] == before["blocks"] and after["journal"] == before["journal"]
+    assert after["phases"][0]["learningPolicy"]["gap"] == 2
+    assert any("unresolved concepts" in p.get("reason", "") for p in after["phases"][0]["placements"])
+    assert "Why this block?" in page.locator(".weekly-schedule").inner_text()
+    page.reload()
+    page.locator(".lecture-overview").wait_for()
     page.set_viewport_size({"width": 360, "height": 760})
     calendar.locator(".week-agenda").wait_for()
     fits()
@@ -160,4 +210,4 @@ with tempfile.TemporaryDirectory() as root, ExitStack() as cleanup:
     assert [row["academicType"] for row in group] == ["lecture", "independent"]
     assert group[0]["lectures"][0]["title"] == "Updated maps"
     assert not errors, errors
-    print("Lecture planning, desktop and mobile, diary, duplication and snapshots passed.")
+    print("Lecture planning, learning feedback, preview, rejection, approval, desktop and mobile, diary, duplication and snapshots passed.")

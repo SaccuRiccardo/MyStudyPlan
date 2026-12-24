@@ -111,6 +111,8 @@ export default function PhasePlanner({
   previewDate,
   blocks = {},
   manageLectures,
+  journal,
+  startLearning,
   onSavePreset,
   mode,
   onSave,
@@ -357,7 +359,7 @@ export default function PhasePlanner({
           `${evaluation.unallocatedMinutes} min unallocated.`,
           evaluation.excessMinutes ? `${evaluation.excessMinutes} min above goals.` : "",
           `Estimated focus time is ${formatHours(evaluation.productiveMinutes / 60)}h after planning and breaks.`,
-          ...boundsErrors(next, fillFrom),
+          ...boundsErrors(next, fillFrom, academicCalendar),
         ].filter(Boolean).join(" "),
       );
     } catch (error) {
@@ -481,7 +483,10 @@ export default function PhasePlanner({
               <div className="academic-fields">
                 <label>Academic period
                   <select aria-label="Academic period" value={draft.academicType}
-                    onChange={event => update(phase => { phase.academicType = event.target.value; })}>
+                    onChange={event => update(phase => {
+                      phase.academicType = event.target.value;
+                      if (isLecture(phase)) phase.learningPolicy ??= {};
+                    })}>
                     {Object.entries(PHASE_TYPES).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
                   </select>
                 </label>
@@ -732,7 +737,7 @@ export default function PhasePlanner({
                 ))}
               </div>
               {isLecture(draft) && draft.subjects.length > 0 && <LecturePlanner
-                phase={assigned} update={update} calendar={academicCalendar} blocks={blocks} date={previewDate || asOf} />}
+                phase={assigned} update={update} calendar={academicCalendar} blocks={blocks} journal={journal} startOpen={startLearning} date={previewDate || asOf} />}
               {!draft.subjects.length && (
                 <p className="empty-small">
                   Your subject list is empty. Start with one course.

@@ -2,7 +2,8 @@ import { useState } from "react";
 import { uid } from "../lib/planner.js";
 import { dateKey, formatSlotTime, parseDate, shiftDate } from "../lib/time.js";
 import { ACTIVITIES, CLASS_TYPES, STUDY_TYPES, lectureDates, lectureError, lectureOccurrences, learningTasks } from "../lib/lectures.js";
-import { proposeTasks, taskStatus } from "../lib/learningPlan.js";
+import LearningReview from "./LearningReview.jsx";
+import { taskStatus } from "../lib/learningPlan.js";
 import { createDatedSchedule } from "../lib/datedSchedule.js";
 
 const timeLabel = slot => formatSlotTime(slot.start) + "–" + formatSlotTime(slot.end);
@@ -79,12 +80,19 @@ function MeetingEditor({ row, subjects, patch, remove, recorded }) {
 }
 
 function TaskEditor({ task, phase, subjects, patch, remove, recorded }) {
+  const [expanded, setExpanded] = useState(!task.id.startsWith("learn@"));
+  return <details open={expanded} onToggle={e => setExpanded(e.currentTarget.open)} className="lecture-row">
+    <summary>{task.title} · {subjects[task.subjectId]} · {ACTIVITIES[task.activity]} · {task.minutes} min</summary>
+    {expanded && <TaskFields task={task} phase={phase} subjects={subjects} patch={patch} remove={remove} recorded={recorded} />}
+  </details>;
+}
+
+function TaskFields({ task, phase, subjects, patch, remove, recorded }) {
   const meetings = lectureOccurrences(phase).filter(unit => unit.subjectId === task.subjectId);
   const choices = Object.fromEntries(meetings.map(unit =>
     [unit.occurrenceId, unit.title + " · " + unit.date + " · " + timeLabel(unit)]));
   if (task.occurrenceId && !choices[task.occurrenceId]) choices[task.occurrenceId] = "Meeting unavailable";
-  return <details open className="lecture-row">
-    <summary>{task.title} · {subjects[task.subjectId]} · {task.minutes} min</summary>
+  return <>
     <div className="academic-fields">
       <CommonFields recorded={recorded} item={task} subjects={subjects} patch={patch} />
       <Choice label="Learning activity" options={STUDY_TYPES} value={task.activity} change={activity => patch({ activity })} />
@@ -94,6 +102,8 @@ function TaskEditor({ task, phase, subjects, patch, remove, recorded }) {
       <Field label="Earliest date" type="date" value={task.earliest} change={earliest => patch({ earliest })} />
       <Field label="Preferred date" type="date" value={task.preferred} change={preferred => patch({ preferred })} />
       <Field label="Due date (optional)" type="date" value={task.due} change={due => patch({ due })} />
+      {task.spacingDays !== undefined && <Field type="number" label="Days after prerequisite" min="1" max="180"
+        value={task.spacingDays} change={spacingDays => patch({ spacingDays })} />}
       <Field label="Priority explanation" value={task.reason} change={reason => patch({ reason })} />
     </div>
     {phase.learningTasks.length > 1 && <fieldset className="academic-fields">
@@ -104,24 +114,28 @@ function TaskEditor({ task, phase, subjects, patch, remove, recorded }) {
             : task.dependencies.filter(id => id !== item.id) })} />{item.title}</label>)}
     </fieldset>}
     <button className="subtle-button" onClick={remove}>Remove task</button>
-  </details>;
+  </>;
 }
 
-export default function LecturePlanner({ phase, update, calendar, blocks, date }) {
-  const [from, setFrom] = useState(phase.period?.from || date);
-  const [until, setUntil] = useState(phase.period?.until || dateKey(shiftDate(parseDate(date), 27)));
-  const [review, setReview] = useState(null);
+export default function LecturePlanner({ phase, update, calendar, blocks, journal, date, startOpen }) {
+  const today = dateKey(new Date());
+  const [from, setFrom] = useState(startOpen ? today : [today, phase.period?.from || date].sort().at(-1));
+  const [until, setUntil] = useState(startOpen ? dateKey(shiftDate(parseDate(from), 6)) :
+    phase.period?.until || dateKey(shiftDate(parseDate(from), 27)));
   const subjects = Object.fromEntries(phase.subjects.map(item => [item.id, item.name]));
   const subjectId = phase.subjects[0]?.id;
   const issue = lectureError(phase);
   const logged = Object.keys(blocks).filter(key => key.startsWith(phase.id + ":"));
   const tasks = issue ? [] : learningTasks(phase);
   const schedule = !issue && createDatedSchedule(phase, calendar);
-  const current = review?.phase === phase && review.from === from && review.until === until ? review : null;
   function edit(group, id, patch) {
     update(draft => {
       const item = draft[group].find(row => row.id === id);
       Object.assign(item, patch);
+      if (group === "learningTasks") {
+        const placement = draft.placements?.find(row => row.id === id);
+        if (placement) delete placement.reason;
+      }
       if (group === "lectures" && ("weekly" in patch || "date" in patch || "until" in patch)) {
         const dates = new Set(lectureDates(item));
         draft.placements = (draft.placements || []).filter(row =>
@@ -170,7 +184,7 @@ export default function LecturePlanner({ phase, update, calendar, blocks, date }
           })} />)}
       </div>
     </details>
-    <p className="card-desc">Times, durations and the four-week search range are editable engineering defaults. Tasks follow prerequisites and due dates, then mandatory status. Ties in distance from the preferred date favour lighter days.</p>
+
     {issue && <p role="alert" className="academic-warning">{issue}</p>}
     {!!tasks.length && <>
       <h4>Recording and task schedule</h4>
@@ -178,7 +192,10 @@ export default function LecturePlanner({ phase, update, calendar, blocks, date }
         const placement = phase.placements?.find(item => item.id === task.id);
         const status = taskStatus(phase, task, blocks, schedule);
         const reviseTime = patch => update(draft => {
-          Object.assign(draft.placements.find(row => row.id === task.id), patch);
+          const row = draft.placements.find(row => row.id === task.id);
+          Object.assign(row, patch);
+          delete row.reason;
+          if (patch.date) delete row.releases;
         });
         return <div key={task.id} className="lecture-row">{task.title} · {ACTIVITIES[task.activity]} · {status}
           {placement && <> · {placement.date} {formatSlotTime(placement.start)}
@@ -195,25 +212,8 @@ export default function LecturePlanner({ phase, update, calendar, blocks, date }
             </div>}</>}
         </div>;
       })}
-      <div className="academic-fields">
-        <Field type="date" label="Search from" value={from} change={setFrom} />
-        <Field type="date" label="Search through" value={until} change={setUntil} />
-        <button className="secondary-button" onClick={() => {
-          try { setReview({ phase, from, until, ...proposeTasks(phase, calendar, from, until) }); }
-          catch (error) { setReview({ phase, from, until, additions: [], issues: [error.message] }); }
-        }}>Suggest task times</button>
-      </div>
-      {current && <div className="lecture-row">
-        <h4>Proposed times</h4>
-        {current.additions.map(({ task, date, start }) => <p key={task.id}>
-          {task.title} · {date} · {timeLabel({ start, end: start + task.minutes })} · {task.reason}
-        </p>)}
-        {current.issues.map((message, index) => <p className="academic-warning" key={index}>{message}</p>)}
-        {!current.additions.length && !current.issues.length && <p>All active tasks have times.</p>}
-        {!!current.additions.length && <button className="primary-button" onClick={() => update(draft => {
-          draft.placements = current.placements;
-        })}>Accept times into draft</button>}
-      </div>}
     </>}
+    <LearningReview phase={phase} calendar={calendar} update={update} blocks={blocks} journal={journal}
+      from={from} until={until} setFrom={setFrom} setUntil={setUntil} issue={issue} startOpen={startOpen} />
   </section>;
 }

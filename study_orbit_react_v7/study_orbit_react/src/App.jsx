@@ -829,6 +829,8 @@ export default function App() {
                     </div>
                     <DaySummary phase={activePhase} today={calendarToday} blocks={data.blocks} hoursDone={activePhase?.academicType === "lecture" ? workload.academicCompleted : hoursDone} schedule={datedSchedule} workload={workload} />
                     {activePhase.academicType === "lecture" && <LectureOverview phase={activePhase} today={todayKey}
+                      now={now} journal={data.journal} calendar={data.academicCalendar}
+                      onReview={() => setWizard({ mode: "edit", phase: clone(activePhase), key: uid(), manageLectures: true, startLearning: true })}
                       schedule={datedSchedule} blocks={data.blocks} workload={selectedWorkload} onSelectDate={selectDate}
                       onEdit={() => setWizard({ mode: "edit", phase: clone(activePhase), key: uid(), manageLectures: true })} />}
                     {activePhase.availability && <RecommendationReview phases={data.phases} key={activePhase.id} phase={activePhase} day={todayKey}
@@ -904,6 +906,8 @@ export default function App() {
           presets={data.presets}
           initialPreset={wizard.preset}
           manageLectures={wizard.manageLectures}
+          startLearning={wizard.startLearning}
+          journal={data.journal}
           academicCalendar={data.academicCalendar}
           previewDate={selectedDate}
           blocks={data.blocks}

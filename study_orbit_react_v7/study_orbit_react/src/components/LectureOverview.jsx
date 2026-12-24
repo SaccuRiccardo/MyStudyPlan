@@ -1,3 +1,4 @@
+import { TodayLearning } from "./LearningReview.jsx";
 import { useMemo } from "react";
 import { ACTIVITIES, isClass, lectureOccurrences, learningTasks } from "../lib/lectures.js";
 import { taskStatus } from "../lib/learningPlan.js";
@@ -16,7 +17,7 @@ export function AcademicTotals({ workload }) {
   </dl>;
 }
 
-export default function LectureOverview({ phase, today, schedule, blocks, workload, onSelectDate, onEdit }) {
+export default function LectureOverview({ phase, today, schedule, blocks, workload, onSelectDate, onEdit, calendar, journal, now, onReview }) {
   const meetings = useMemo(() => lectureOccurrences(phase), [phase]);
   const tasks = useMemo(() => learningTasks(phase, meetings), [phase, meetings]);
   const next = meetings.filter(row => row.mode === "live" && row.date >= today);
@@ -25,6 +26,7 @@ export default function LectureOverview({ phase, today, schedule, blocks, worklo
       <h2>Lecture Period</h2>
       <button className="secondary-button" onClick={onEdit}>Manage classes and tasks</button>
     </div>
+    <TodayLearning schedule={schedule} phase={phase} calendar={calendar} journal={journal} blocks={blocks} now={now} onReview={onReview} />
     <h3>Week of {workload.academicDays[0].date}</h3>
     <AcademicTotals workload={workload} />
     <details>
@@ -61,7 +63,7 @@ export default function LectureOverview({ phase, today, schedule, blocks, worklo
           <p>{ACTIVITIES[task.activity]} · {task.minutes} min · {task.mandatory ? "Mandatory" : "Optional"}
             {task.unit && " · " + task.unit.title + " on " + task.unit.date}
             {task.due && " · Due " + task.due}</p>
-          <p>{task.reason}</p>
+          <p>{placement?.reason || task.reason}</p>
           {placement ? <button className="subtle-button" onClick={() => onSelectDate(placement.date)}>
             {status} · {placement.date} · {formatSlotTime(placement.start)}
           </button> : <strong className={task.mandatory ? "academic-warning" : ""}>{status}</strong>}

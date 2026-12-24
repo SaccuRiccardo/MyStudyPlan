@@ -1,3 +1,4 @@
+import { FEEDBACK } from "../lib/learningPolicy.js";
 import { ACTIVITIES } from "../lib/lectures.js";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, BookOpen, CheckCircle2, History, Plus, Save } from "lucide-react";
@@ -29,6 +30,43 @@ function sessionTime(entry) {
     : "Independent study entry";
 }
 
+function FeedbackSummary({ entry }) {
+  const values = entry.feedback;
+  if (!values || !Object.keys(values).length) return null;
+  const planned = entry.start == null ? "" : " / " + (entry.end - entry.start) + " planned";
+  return <p className="feedback-summary">{[
+    ...Object.entries(FEEDBACK).map(([field, [label, choices]]) => values[field] && label + " · " + choices[values[field]]),
+    values.actualMinutes && values.actualMinutes + " min actual" + planned,
+    values.effort && "Effort " + values.effort + "/10",
+  ].filter(Boolean).join(" • ")}</p>;
+}
+
+function FeedbackFields({ value, change, disabled }) {
+  function revise(key, next) {
+    const feedback = { ...value };
+    if (next === "") delete feedback[key];
+    else feedback[key] = next;
+    change(feedback);
+  }
+  return <details className="feedback-fields" open={!!value && !!Object.keys(value).length}>
+    <summary>Learning feedback (optional)</summary>
+    <p>Lecture plans use your latest observations to choose practice. Report a resolved gap here when ready.
+      Completed sessions use your actual duration and effort for the daily budget only. Your completion record is separate.</p>
+    <div className="academic-fields">
+      {Object.entries(FEEDBACK).map(([key, [label, choices]]) => <label key={key}>{label}
+        <select aria-label={label} disabled={disabled} value={value?.[key] || ""}
+          onChange={event => revise(key, event.target.value)}>
+          <option value="">No report</option>
+          {Object.entries(choices).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+        </select>
+      </label>)}
+      {[["actualMinutes", "Actual minutes", 1440], ["effort", "Perceived effort (1–10)", 10]].map(([key, label, maximum]) =>
+        <label key={key}>{label}<input type="number" min="1" max={maximum} step="1" disabled={disabled}
+          value={value?.[key] ?? ""} onChange={event => revise(key, event.target.value === "" ? "" : Number(event.target.value))} /></label>)}
+    </div>
+  </details>;
+}
+
 /** Keep each dated session's saved text and previous versions visible for recall. */
 function DiaryEntry({ entry, onEdit, disabled }) {
   return (
@@ -42,6 +80,7 @@ function DiaryEntry({ entry, onEdit, disabled }) {
           {entry.done ? "Completed" : "In progress"}
         </span>
       </div>
+      <FeedbackSummary entry={entry} />
       {entry.goal && <p><strong>Session goal:</strong> {entry.goal}</p>}
       <div className="diary-entry-content">
         <div>
@@ -72,6 +111,7 @@ function DiaryEntry({ entry, onEdit, disabled }) {
             <div className="diary-revision" key={`${revision.savedAt}-${index}`}>
               <strong>{savedTime(revision.savedAt)}</strong>
               <span className="diary-revision-status">{revision.done ? "Completed" : "In progress"}</span>
+              <FeedbackSummary entry={revision} />
               {revision.goal && <p><strong>Goal:</strong> {revision.goal}</p>}
               <p><strong>Studied:</strong> {revision.work || "No study notes in this version."}</p>
               <p><strong>Next step:</strong> {revision.nextStep || "No next step in this version."}</p>
@@ -122,6 +162,7 @@ export default function SubjectDiary({
       activity: source.activity, occurrenceId: source.occurrenceId, taskId: source.taskId,
       start: Number.isFinite(source.start) ? source.start : null,
       end: Number.isFinite(source.end) ? source.end : null,
+      feedback: source.feedback,
       work: source.work || "",
       nextStep: source.nextStep || "",
       done: !!source.done,
@@ -199,6 +240,7 @@ export default function SubjectDiary({
     setError("");
     const generation = saveGeneration.current;
     const patch = { work: draft.work, done: draft.done, goal: draft.goal };
+    if (draft.feedback) patch.feedback = draft.feedback;
     if (nextStepTouched) patch.nextStep = draft.nextStep;
     try {
       const saved = await onSaveEntry(draft, patch);
@@ -300,6 +342,7 @@ export default function SubjectDiary({
           <textarea aria-label="Next steps" ref={nextStepRef} value={draft.nextStep} disabled={saving} rows={3} placeholder="One clear starting point for your next session…" onChange={(event) => update("nextStep", event.target.value)} />
         </label>
         <p className="diary-form-hint">Editing next steps here updates the plan shown in your next session, even after the ten-minute handoff. Saving other fields keeps your current next-session plan.</p>
+        <FeedbackFields value={draft.feedback} disabled={saving} change={value => update("feedback", value)} />
         <label className="diary-completion-toggle">
           <input type="checkbox" checked={draft.done} disabled={saving} onChange={(event) => update("done", event.target.checked)} />
           Mark this session completed

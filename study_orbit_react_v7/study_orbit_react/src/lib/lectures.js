@@ -1,3 +1,4 @@
+import { policyError } from "./learningPolicy.js";
 import { validDateKey } from "./academicCalendar.js";
 import { daysBetween, effortOf } from "./priorityEngine.js";
 import { dateKey, datedTime, mondayIndex, parseDate, shiftDate } from "./time.js";
@@ -7,7 +8,7 @@ export const CLASS_TYPES = { lecture: "Lecture", lab: "Laboratory", tutorial: "T
 export const STUDY_TYPES = {
   study: "Independent study", preparation: "Pre-lecture preparation", consolidation: "Post-lecture consolidation",
   retrieval: "Retrieval practice", problems: "Problem-solving", labPrep: "Laboratory preparation",
-  project: "Project work", exam: "Examination preparation",
+  project: "Project work", cumulative: "Cumulative review", exam: "Examination preparation",
 };
 export const ACTIVITIES = { ...CLASS_TYPES, recording: "Recorded lecture viewing", ...STUDY_TYPES };
 // Legacy phases stay byte-compatible when merely opened and exported.
@@ -54,7 +55,9 @@ export function learningTasks(phase, occurrences = lectureOccurrences(phase)) {
     const unit = units.get(task.occurrenceId);
     if (task.occurrenceId && (!unit || unit.mode === "skip")) return [];
     const followsRecording = unit?.mode === "recording" && ["consolidation", "retrieval"].includes(task.activity);
-    const dependencies = followsRecording ? [...task.dependencies, "watch@" + unit.occurrenceId] : task.dependencies;
+    const watch = "watch@" + unit?.occurrenceId;
+    const dependencies = followsRecording && !task.dependencies.includes(watch)
+      ? [...task.dependencies, watch] : task.dependencies;
     return [{ ...task, unit, dependencies }];
   });
   for (const unit of occurrences.filter(item => item.mode === "recording")) {
@@ -89,6 +92,8 @@ export function orderedTasks(tasks) {
 }
 
 export function lectureError(phase) {
+  const issue = policyError(phase.learningPolicy);
+  if (issue) return issue;
   if (phase.academicType !== undefined && (typeof phase.academicType !== "string" || !Object.hasOwn(PHASE_TYPES, phase.academicType)))
     return "Choose a valid academic period.";
   const { lectures = [], learningTasks: tasks = [], placements = [], activityEffort = {} } = phase;
@@ -123,10 +128,13 @@ export function lectureError(phase) {
         !validDateKey(task.earliest) || !validDateKey(task.preferred) || task.preferred < task.earliest ||
         (task.due && (!validDateKey(task.due) || task.due < task.preferred)) ||
         (task.occurrenceId && links.get(task.occurrenceId) !== task.subjectId) ||
+        (task.spacingDays !== undefined && (!Number.isInteger(task.spacingDays) || task.spacingDays < 1 || task.spacingDays > 180)) ||
         !Array.isArray(task.dependencies)) return "Check the task, subject, linked meeting, dates, duration and priority explanation.";
   }
   if (placements.some(row => !row || !text(row.id) || !validDateKey(row.date) ||
       !Number.isInteger(row.start) || row.start < 0 || row.start >= 1440 ||
+      (row.reason !== undefined && !text(row.reason)) ||
+      (row.releases !== undefined && (!Array.isArray(row.releases) || !row.releases.every(text))) ||
       !(tasks.some(task => task.id === row.id) || (row.id.startsWith("watch@") && links.has(row.id.slice(6))))))
     return "Check the approved learning task times and links.";
   if (isLecture(phase) && phase.slots?.some(slot => /^(class|task)@/.test(slot?.id)))
@@ -159,6 +167,8 @@ export function academicSessions(phase) {
     if (row.taskId) {
       slot.taskId = row.taskId;
       slot.dependencies = row.dependencies;
+      slot.reason = row.reason;
+      slot.releases = row.releases;
     }
     if (row.invalid || datedTime(parseDate(row.date), row.end) <= datedTime(parseDate(row.date), row.start))
       slot.calendarConflict = true;
@@ -171,16 +181,17 @@ export function academicSessions(phase) {
   }
   const tasks = new Map(learningTasks(phase, occurrences).map(task => [task.id, task]));
   const placements = new Map((phase.placements || []).map(item => [item.id, item]));
-  for (const { id, date, start } of placements.values()) {
+  for (const { id, date, start, reason, releases } of placements.values()) {
     const task = tasks.get(id);
     if (!task || !withinPeriod(phase, date)) continue;
     const end = start + task.minutes;
     const invalid = !taskTimeAllowed(task, date, start, end) || task.dependencies.some(dep => {
       const earlier = placements.get(dep);
       return !earlier || !tasks.has(dep) || !withinPeriod(phase, earlier.date) || earlier.date > date ||
+        (task.spacingDays && daysBetween(earlier.date, date) < task.spacingDays) ||
         (earlier.date === date && earlier.start + tasks.get(dep).minutes > start);
     });
-    add({ ...task, date, start, end: Math.min(end, 1440), taskId: id, invalid }, "task@" + id);
+    add({ ...task, reason: reason || task.reason, releases, date, start, end: Math.min(end, 1440), taskId: id, invalid }, "task@" + id);
   }
   return byDate;
 }

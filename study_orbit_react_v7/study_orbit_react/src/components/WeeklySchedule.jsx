@@ -1,3 +1,5 @@
+import { practicePrompt } from "../lib/learningPolicy.js";
+import { isGeneratedSession } from "../lib/studyBlocks.js";
 import { ActivityLabel } from "./LectureOverview.jsx";
 import { isClass } from "../lib/lectures.js";
 import { datedCalendarSegments } from "../lib/weekCalendar.js";
@@ -61,6 +63,12 @@ function Session({ phase, date, slot, segment, status, progress, onProgress, onE
           )}
         </div>
         <ActivityLabel slot={slot} />
+        {phase.academicType === "lecture" && (slot.academic || isGeneratedSession(slot)) &&
+          <details className="session-reason"><summary>{slot.taskId || !slot.academic ? "Why this block?" : "During class"}</summary>
+            {slot.reason || (slot.academic ? practicePrompt(slot.activity) :
+              "Weekly Fill · " + subject.name + " · " + formatHours(phase.targetHours[subject.id] || 0) +
+              "h weekly goal · " + (slot.end - slot.start) + " min in this window. " + practicePrompt(slot.activity || "study"))}
+          </details>}
         {slot.calendarConflict && <strong className="academic-warning">Locked session conflicts with calendar availability</strong>}
         <input
           className="session-goal"

@@ -1,12 +1,13 @@
+import { learningFillWindows } from "./learningCapacity.js";
 import { preserveSession } from "./studyBlocks.js";
 import { academicSessions, activityEffort, isClass, isLecture, withinPeriod } from "./lectures.js";
 import { progressForWeek } from "./progress.js";
 import { studyWindows } from "./availability.js";
 import { eventsOn } from "./academicCalendar.js";
-import { datedTime, blockKey, dateKey, mondayFor, mondayIndex, parseDate, shiftDate } from "./time.js";
+import { datedMinutes, datedTime, blockKey, dateKey, mondayFor, mondayIndex, parseDate, shiftDate } from "./time.js";
 
 const DAY = 1440;
-const MINUTE = 60000;
+export { datedMinutes } from "./time.js";
 const locked = (slot) => slot.fixed || slot.protected;
 
 
@@ -44,9 +45,6 @@ function civilPieces(rows, base, offset) {
       [{ start: row.start - offset, end: row.end - offset }], [{ start: 0, end: DAY }],
     ));
 }
-
-export const datedMinutes = (date, { start, end }) =>
-  Math.max(0, (datedTime(date, end) - datedTime(date, start)) / MINUTE);
 
 function takeMinutes(windows, date, budget) {
   const result = [];
@@ -163,7 +161,11 @@ export function createDatedSchedule(phase, calendar) {
     if (occurrences.has(key)) return occurrences.get(key);
     if (!phase || !withinPeriod(phase, key)) return [];
     const today = day(base), tomorrow = day(shiftDate(base, 1));
-    const rows = phase.slots.filter((slot) => slot.day === mondayIndex(base));
+    // A dated learning proposal may explicitly replace unlocked Fill rows.
+    // Releasing the placement restores them. A later manual edit always wins.
+    const released = new Set(today.sessions.flatMap(slot => slot.calendarConflict ? [] : slot.releases || []));
+    const rows = phase.slots.filter((slot) => slot.day === mondayIndex(base) &&
+      (!released.has(slot.id) || preserveSession(slot)));
     if (!today.affected && !tomorrow.affected && tomorrow.active &&
         datedMinutes(base, { start: 0, end: 2 * DAY }) === 2 * DAY) return rows;
     const permitted = merge([
@@ -312,7 +314,8 @@ export function datedPlanningInput(phase, calendar, asOf) {
   const monday = mondayFor(parseDate(asOf));
   const schedule = createDatedSchedule(phase, calendar);
   const workload = weekWorkload(phase, calendar, monday, { schedule });
-  if (!workload.affected) return phase;
+  const limits = isLecture(phase) && phase.learningPolicy;
+  if (!workload.affected && !limits) return phase;
   const dates = Array.from({ length: 7 }, (_, index) => shiftDate(monday, index));
   const slots = dates.flatMap(schedule.slotsOn).filter(slot => !slot.academic);
   // Preserve the template's manual rows during a refill. A dated projection
@@ -325,10 +328,31 @@ export function datedPlanningInput(phase, calendar, asOf) {
         slots[index] = { ...original, calendarConflict: true };
     }
   }
+  const tasks = dates.flatMap((date, day) => schedule.day(date).sessions
+    .filter(slot => !slot.calendarConflict && slot.taskId && !isClass(slot.activity))
+    .map(({ start, end, subjectId, activity }) => ({ day, start, end, subjectId, activity })));
+  const projects = tasks.filter(task => task.activity === "project");
+  // An accepted learning task already uses part of a subject's weekly limits.
+  // Weekly Fill can add only half hours. Round remaining upper bounds down.
+  const subjects = limits && tasks.length ? phase.subjects.map(subject => {
+    const minutes = tasks.filter(task => task.subjectId === subject.id)
+      .reduce((sum, task) => sum + task.end - task.start, 0);
+    if (!minutes) return subject;
+    const minHours = Math.max(0, Math.ceil(((subject.minHours || 0) * 60 - minutes) / 30) / 2);
+    const maxHours = subject.maxHours == null ? undefined :
+      Math.max(0, Math.floor((subject.maxHours * 60 - minutes) / 30) / 2);
+    return { ...subject, minHours, maxHours };
+  }) : phase.subjects;
+  const limited = limits && learningFillWindows(phase, schedule, dates);
   const windows = dates.flatMap((date, day) => {
     const { optional, usable } = schedule.day(date);
     if (optional) return [];
-    return usable.flatMap(({ start, end }, i) => {
+    const keep = limited ? [
+      ...civilPieces(slots.filter(preserveSession), date, 0),
+      ...civilPieces(slots.filter(preserveSession), shiftDate(date, -1), DAY),
+    ] : [];
+    const periods = limited ? merge([...limited[day], ...intersect(keep, usable)]) : usable;
+    return periods.flatMap(({ start, end }, i) => {
       const pieces = [];
       for (let cursor = Math.ceil(start); cursor + 30 <= end; cursor += 720)
         pieces.push({ id: `dated-${day}-${i}-${cursor}`, day, start: cursor,
@@ -336,7 +360,7 @@ export function datedPlanningInput(phase, calendar, asOf) {
       return pieces;
     });
   });
-  return { ...phase, slots, availability: { ...phase.availability, windows },
+  return { ...phase, slots, subjects, availability: { ...phase.availability, windows },
     targetHours: workload.adjustedGoals, totalTarget: workload.adjustedGoal,
-    datedWorkload: workload };
+    datedWorkload: { ...workload, projects } };
 }

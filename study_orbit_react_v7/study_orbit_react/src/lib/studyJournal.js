@@ -1,3 +1,4 @@
+import { validFeedback } from "./learningPolicy.js";
 import { ACTIVITIES } from "./lectures.js";
 import { blockKey, dateKey, parseDate } from "./time.js";
 
@@ -11,14 +12,16 @@ const validDate = (value) =>
   typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) &&
   dateKey(parseDate(value)) === value;
 const content = (value = {}) => ({
+  ...(value.feedback && { feedback: structuredClone(value.feedback) }),
   work: typeof value.work === "string" ? value.work : "",
   nextStep: typeof value.nextStep === "string" ? value.nextStep : "",
   done: value.done === true,
   goal: typeof value.goal === "string" ? value.goal : "",
 });
 const meaningful = (value) =>
-  value.done || value.work.trim() || value.nextStep.trim() || value.goal.trim();
-const sameContent = (left, right) => fields.every((field) => left[field] === right[field]);
+  value.feedback || value.done || value.work.trim() || value.nextStep.trim() || value.goal.trim();
+const sameContent = (left, right) => fields.every((field) => left[field] === right[field]) &&
+  JSON.stringify(left.feedback) === JSON.stringify(right.feedback);
 const newId = () => globalThis.crypto?.randomUUID?.() ||
   `journal-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
@@ -32,7 +35,7 @@ export function journalValidationError(journal) {
         !(entry.phaseId === null || typeof entry.phaseId === "string") ||
         typeof entry.phaseName !== "string" ||
         !(entry.slotId === null || typeof entry.slotId === "string") ||
-        !validDate(entry.date) || !(entry.createdAt === null || timestamp(entry.createdAt)) ||
+        !validFeedback(entry.feedback) || !validDate(entry.date) || !(entry.createdAt === null || timestamp(entry.createdAt)) ||
         !(entry.updatedAt === null || timestamp(entry.updatedAt)) ||
         fields.some((field) => typeof entry[field] !== (field === "done" ? "boolean" : "string")) ||
         !Array.isArray(entry.revisions)) return "Invalid study journal entry.";
@@ -43,7 +46,7 @@ export function journalValidationError(journal) {
         (entry.start !== null && (!Number.isFinite(entry.start) || !Number.isFinite(entry.end) ||
           entry.start < 0 || entry.end > 2880 || entry.end <= entry.start)))
       return "Invalid study journal session times.";
-    if (entry.revisions.some((revision) => !record(revision) || !(revision.savedAt === null || timestamp(revision.savedAt)) ||
+    if (entry.revisions.some((revision) => !record(revision) || !validFeedback(revision.feedback) || !(revision.savedAt === null || timestamp(revision.savedAt)) ||
         fields.some((field) => typeof revision[field] !== (field === "done" ? "boolean" : "string"))))
       return "Invalid study journal revision.";
   }
@@ -82,6 +85,10 @@ export function saveJournalEntry(state, context, patch, at = new Date().toISOStr
       throw new Error(`Invalid journal ${field}.`);
     next[field] = patch[field];
   }
+  if (own(patch, "feedback")) {
+    if (!validFeedback(patch.feedback)) throw new Error("Check your learning feedback and duration.");
+    next.feedback = structuredClone(patch.feedback);
+  }
   let entry = stored;
   if (!entry) {
     entry = {
@@ -113,7 +120,7 @@ export function saveJournalEntry(state, context, patch, at = new Date().toISOStr
     state.journal[id] = entry;
   }
   if (entry.slotId !== null && entry.phaseId !== null) {
-    state.blocks[id] = { ...state.blocks[id], ...content(entry), updatedAt: entry.updatedAt };
+    state.blocks[id] = { ...state.blocks[id], ...content({ ...entry, feedback: undefined }), updatedAt: entry.updatedAt };
   }
   // A diary-only correction must never replace a newer next-session plan.
   if (own(patch, "nextStep"))

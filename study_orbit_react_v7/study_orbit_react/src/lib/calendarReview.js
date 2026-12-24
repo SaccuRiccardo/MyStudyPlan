@@ -8,7 +8,7 @@ export function calendarShortfalls(phase, schedule, asOf, blocks = {}, now) {
   const monday = mondayFor(parseDate(asOf));
   const occurrences = Array.from({ length: 7 }, (_, index) => {
     const base = shiftDate(monday, index);
-    return schedule.slotsOn(base).filter((slot) => !slot.academic && !slot.calendarConflict).map((slot) => ({ slot, base }));
+    return schedule.slotsOn(base).filter((slot) => (!slot.academic || slot.activity === "project") && !slot.calendarConflict).map((slot) => ({ slot, base }));
   }).flat();
   return phase.subjects.flatMap((subject) => requiredBy(phase, subject, asOf).flatMap((due) => {
     const cutoff = shiftDate(parseDate(due.date), 1);

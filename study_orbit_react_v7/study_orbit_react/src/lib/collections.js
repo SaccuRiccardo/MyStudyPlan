@@ -126,7 +126,7 @@ function scheduledThrough(phase, from, until, subjectId, calendar) {
     const cutoff = parseDate(addDays(until, 1));
     return calendarDates(from, until).reduce((sum, date) => {
       const base = parseDate(date);
-      return sum + schedule.slotsOn(base).filter(slot => !slot.academic && !slot.calendarConflict &&
+      return sum + schedule.slotsOn(base).filter(slot => (!slot.academic || slot.activity === "project") && !slot.calendarConflict &&
         slot.subjectId === subjectId && datedTime(base, slot.end) <= cutoff)
         .reduce((minutes, slot) => minutes + datedMinutes(base, slot), 0);
     }, 0);
@@ -250,6 +250,7 @@ export function generate(config, rows = propose(config), cache = new Map()) {
       ...(academicType === "lecture" && {
         lectures: structuredClone((config.lectures || []).filter(row => subjects.some(subject => subject.id === row.subjectId))),
         activityEffort: structuredClone(config.activityEffort || {}),
+        learningPolicy: structuredClone(config.learningPolicy || {}),
       }),
       subjects,
       availability,

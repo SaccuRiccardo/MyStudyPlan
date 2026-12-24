@@ -146,3 +146,6 @@ export function phaseForWeek(phase, date) {
   );
   return { ...phase, slots };
 }
+
+export const datedMinutes = (date, { start, end }) =>
+  Math.max(0, (datedTime(date, end) - datedTime(date, start)) / 60000);

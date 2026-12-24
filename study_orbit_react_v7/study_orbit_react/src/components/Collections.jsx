@@ -82,7 +82,7 @@ function Collections({ data, active, dirty, onApprove, today }) {
     await new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve, 0)));
     try {
       const inputs = { ...config, academicCalendar: data.academicCalendar,
-        lectures: active?.lectures, activityEffort: active?.activityEffort };
+        lectures: active?.lectures, learningPolicy: active?.learningPolicy, activityEffort: active?.activityEffort };
       const ranges = rows || propose(inputs);
       const phases = generate(inputs, ranges, cache.current);
       review({ rows: ranges, phases, calendarKey });
