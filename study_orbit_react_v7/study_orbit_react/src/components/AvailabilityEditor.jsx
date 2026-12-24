@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Plus, Trash2, Copy } from "lucide-react";
 import { DAYS, formatHours } from "../lib/time.js";
 import { uid } from "../lib/planner.js";
@@ -8,9 +8,11 @@ import {
   nextAvailabilityRange,
 } from "../lib/availability.js";
 import TimeRange from "./TimeRange.jsx";
+import AvailabilityCalendar from "./AvailabilityCalendar.jsx";
 
 /** @brief Edit subject-free study windows and recurring constraints without imposing a weekly total. */
-export default function AvailabilityEditor({ windows, onChange }) {
+export default function AvailabilityEditor({ windows, onChange, visual = false }) {
+  const rows = useRef(new Map());
   const [rowOrder, setRowOrder] = useState(null);
   const orderedWindows = [...windows].sort(
     (a, b) => a.day - b.day || a.start - b.start,
@@ -22,14 +24,23 @@ export default function AvailabilityEditor({ windows, onChange }) {
         return rank(a.id) - rank(b.id);
       })
     : orderedWindows;
-  const addWindow = (day, kind) => {
+  function add(range) {
+    const id = uid();
+    onChange([...windows, { id, ...range }]);
+    return id;
+  }
+  function focusWindow(id) {
+    rows.current.get(id)?.querySelector('input[type="time"]')?.focus();
+  }
+  const addWindow = (day, kind, focus = false) => {
     const range = nextAvailabilityRange(
       windows,
       day,
       kind === "study" ? 120 : 60,
     );
     if (!range) return;
-    onChange([...windows, { id: uid(), day, kind, ...range }]);
+    const id = add({ day, kind, ...range });
+    if (focus) requestAnimationFrame(() => focusWindow(id));
   };
   /** @brief Replace one entry while keeping the rest of the weekly draft intact. */
   function update(id, patch) {
@@ -62,6 +73,8 @@ export default function AvailabilityEditor({ windows, onChange }) {
           time is subtracted automatically.
         </span>
       </div>
+      {visual && <AvailabilityCalendar windows={windows} onAdd={add} onEdit={focusWindow}
+        onAddDay={(day, kind) => addWindow(day, kind, true)} />}
       {DAYS.map((day, index) => (
         <section className="day-editor" key={day}>
           <div className="day-editor-title">
@@ -84,6 +97,10 @@ export default function AvailabilityEditor({ windows, onChange }) {
               <div
                 className={`availability-row ${window.kind === "unavailable" ? "blocked-window" : ""}`}
                 key={window.id}
+                ref={(node) => {
+                  if (node) rows.current.set(window.id, node);
+                  else rows.current.delete(window.id);
+                }}
                 onFocusCapture={(event) => {
                   if (!event.currentTarget.contains(event.relatedTarget))
                     setRowOrder(

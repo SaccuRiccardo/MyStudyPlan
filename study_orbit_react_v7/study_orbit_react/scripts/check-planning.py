@@ -67,6 +67,24 @@ with tempfile.TemporaryDirectory() as root, ExitStack() as cleanup:
             return rect.top >= footer.top && rect.bottom <= Math.min(innerHeight, footer.bottom);
         }""")
     page.set_viewport_size({"width": 1280, "height": 800})
+    lane = page.locator('.availability-lane[data-day="0"]')
+    page.locator(".availability-calendar-scroll").scroll_into_view_if_needed()
+    box = lane.bounding_box()
+    x = box["x"] + box["width"] / 2
+    # From the 09:00 cell to the 10:30 cell in the 07:00-based grid.
+    page.mouse.move(x, box["y"] + 68)
+    page.mouse.down()
+    page.mouse.move(x, box["y"] + 116, steps=6)
+    page.mouse.up()
+    assert lane.get_by_role("button", name="Edit study window, Monday 09:00–11:00").count() == 1
+    assert "2h available" in page.locator(".planner-dialog .capacity-banner").inner_text()
+    click("Unavailable time")
+    page.mouse.click(x, box["y"] + 100)
+    assert "1.5h available" in page.locator(".planner-dialog .capacity-banner").inner_text()
+    click("Edit unavailable window, Monday 10:00–10:30")
+    assert page.locator(".planner-dialog").get_by_label("Monday window 2 start", exact=True).evaluate("el => el === document.activeElement")
+    page.locator(".planner-dialog").get_by_label("Monday window 2 end", exact=True).fill("11:00")
+    assert lane.get_by_role("button", name="Edit unavailable window, Monday 10:00–11:00").count() == 1
     click("Start with 3 + 2 + 2")
     click("Continue")
     for subject in ("Algebra", "History"):
@@ -196,5 +214,47 @@ with tempfile.TemporaryDirectory() as root, ExitStack() as cleanup:
     page.get_by_text("Daily workload and deadlines", exact=False).click()
     page.get_by_text("Quiz · 2026-12-27 · 0 min on time · 120 min short", exact=False).wait_for()
     fits()
+    # Consecutive subject sessions are grouped in both views. The original
+    # session IDs and times still select the individual diary records.
+    phase = state["phases"][0]
+    algebra, history = [subject["id"] for subject in phase["subjects"]]
+    phase["slots"] = [
+        {"id": sid, "day": 3, "start": start, "end": end, "subjectId": sid_subject}
+        for sid, start, end, sid_subject in [
+            ("first", 540, 600, algebra), ("second", 600, 660, algebra),
+            ("different", 660, 720, history), ("after-gap", 840, 900, algebra),
+        ]
+    ]
+    state["phase"] = phase["id"]
+    assert page.request.put(api, data=state).ok
+    page.reload()
+    grouped = calendar.locator('.calendar-session[aria-haspopup="dialog"]')
+    grouped.wait_for()
+    assert cells.count() == 3 and grouped.count() == 1
+    assert "09:00–11:00" in grouped.inner_text()
+    page.locator(".session-group summary").click()
+    assert page.locator(".session-group .session:visible").count() == 2
+    grouped.click()
+    chooser = page.get_by_role("dialog", name="Algebra study sessions")
+    chooser.get_by_role("button", name="10:00–11:00").click()
+    assert "10:00–11:00" in page.locator(".diary-form-meta").inner_text()
+    click("Back to calendar")
+    page.set_viewport_size({"width": 1280, "height": 800})
+    grouped.click()
+    chooser.wait_for()
+    page.keyboard.press("Escape")
+    assert grouped.evaluate("button => button === document.activeElement")
+    assert page.request.get(api).json()["phases"][0]["slots"] == phase["slots"]
+    fits()
+    touch = browser.new_page(viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True, timezone_id="UTC")
+    touch.on("pageerror", lambda error: errors.append(str(error)))
+    touch.goto("http://127.0.0.1:5173")
+    touch.get_by_role("button", name="Create a phase", exact=True).tap()
+    touch.locator(".availability-calendar-scroll").scroll_into_view_if_needed()
+    box = touch.locator('.availability-lane[data-day="0"]').bounding_box()
+    touch.touchscreen.tap(box["x"] + box["width"] / 2, box["y"] + 68)
+    assert touch.get_by_role("button", name="Edit study window, Monday 09:00–09:30").count() == 1
+    assert touch.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    touch.close()
     assert not errors, errors
     print("Planning, recommendations, collections, persistence and restore passed.")

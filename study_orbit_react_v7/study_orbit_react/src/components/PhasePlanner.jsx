@@ -567,6 +567,7 @@ export default function PhasePlanner({
                 />
               </label>
               <AvailabilityEditor
+                visual
                 windows={draft.availability.windows}
                 onChange={(windows) =>
                   update((phase) => {

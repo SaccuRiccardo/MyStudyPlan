@@ -99,3 +99,26 @@ test("visible grid keeps default hours but includes every minute across midnight
   assert.deepEqual(visibleRange(calendarSegments(slots)), { start: 0, end: 1440 });
   assert.deepEqual(visibleRange([{ start: 353, end: 1360 }]), { start: 300, end: 1380 });
 });
+
+test("display groups touch only within a civil day and retain original study records", async () => {
+  const { groupStudySegments } = await import("../src/lib/weekCalendar.js");
+  const segments = calendarSegments([
+    { id: "first", day: 0, start: 540, end: 600, subjectId: "math" },
+    { id: "second", day: 0, start: 600, end: 660, subjectId: "math", fixed: true },
+    { id: "class", day: 0, start: 660, end: 720, subjectId: "math", activity: "lecture" },
+    { id: "practice", day: 0, start: 720, end: 780, subjectId: "math", activity: "retrieval" },
+    { id: "gap", day: 0, start: 795, end: 840, subjectId: "math" },
+    { id: "different", day: 0, start: 840, end: 900, subjectId: "history" },
+    { id: "conflict", day: 0, start: 900, end: 960, subjectId: "history", calendarConflict: true },
+    { id: "later", day: 0, start: 960, end: 1020, subjectId: "history" },
+    { id: "overnight", day: 0, start: 1380, end: 1500, subjectId: "history" },
+    { id: "early", day: 1, start: 60, end: 120, subjectId: "history" },
+  ]);
+  const groups = groupStudySegments(segments);
+  assert.deepEqual(groups.map(group => group.members.map(member => member.slot.id)), [
+    ["first", "second"], ["class"], ["practice"], ["gap"], ["different"], ["conflict"], ["later"], ["overnight"], ["overnight", "early"],
+  ]);
+  assert.equal(groups[0].end, 660);
+  assert.equal(segments[0].end, 600);
+  assert.equal(groups.at(-1).members[0].dayOffset, 1);
+});

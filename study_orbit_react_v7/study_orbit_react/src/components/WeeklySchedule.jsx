@@ -2,7 +2,7 @@ import { practicePrompt } from "../lib/learningPolicy.js";
 import { isGeneratedSession } from "../lib/studyBlocks.js";
 import { ActivityLabel } from "./LectureOverview.jsx";
 import { isClass } from "../lib/lectures.js";
-import { datedCalendarSegments } from "../lib/weekCalendar.js";
+import { datedCalendarSegments, groupStudySegments } from "../lib/weekCalendar.js";
 import { datedMinutes } from "../lib/datedSchedule.js";
 import { EFFECTS } from "../lib/academicCalendar.js";
 import { memo, useRef } from "react";
@@ -125,6 +125,11 @@ function WeeklySchedule({
   const planned = slots.filter(({ slot }) => !slot.calendarConflict);
   const completed = slots.filter(({ date, slot }) =>
     progress[blockKey(phase.id, parseDate(date), slot.id)]?.done);
+  function renderSession(segment) {
+    return <Session key={segment.date + "-" + segment.slot.id}
+      phase={phase} slot={segment.slot} segment={segment} date={parseDate(segment.date)}
+      status={status} progress={progress} onProgress={onProgress} onEdit={onEdit} onOpenSession={onOpenSession} />;
+  }
   return (
     <section className="panel section-panel weekly-schedule">
       <div className="section-top">
@@ -177,20 +182,21 @@ function WeeklySchedule({
         <li key={event.id}>{event.title} · {EFFECTS[event.effect]}</li>)}</ul>}
       <div className="session-stack">
         {slots.length ? (
-          slots.map((segment) => (
-            <Session
-              key={`${segment.date}-${segment.slot.id}`}
-              phase={phase}
-              slot={segment.slot}
-              segment={segment}
-              date={parseDate(segment.date)}
-              status={status}
-              progress={progress}
-              onProgress={onProgress}
-              onEdit={onEdit}
-              onOpenSession={onOpenSession}
-            />
-          ))
+          groupStudySegments(slots).map(group => {
+            if (group.members.length === 1) return renderSession(group.members[0]);
+            const subject = subjectOf(phase, group.slot.subjectId);
+            const done = group.members.filter(member => completed.includes(member)).length;
+            const active = group.members.some(({ slot, date }) => status.mode === "study" &&
+              status.event?.slot.id === slot.id && dateKey(status.event.base) === date);
+            return <details key={group.date + "-" + group.slot.id} className="session-group" open={active || undefined}
+              style={{ "--subject-color": subject?.color || "#718096" }}>
+              <summary><strong>{subjectName(phase, group.slot.subjectId)}</strong>
+                <span>{formatSlotTime(group.start)}–{group.end === 1440 ? "24:00" : formatSlotTime(group.end)}</span>
+                <span>{done}/{group.members.length} complete</span>
+              </summary>
+              <div>{group.members.map(renderSession)}</div>
+            </details>;
+          })
         ) : (
           <div className="empty-state">
             <CalendarCheck2 size={25} />

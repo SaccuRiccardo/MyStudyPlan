@@ -1,3 +1,4 @@
+import { isClass } from "./lectures.js";
 import { dateKey, mondayFor, shiftDate } from "./time.js";
 
 /** Split recurring study-day slots into civil calendar days, including Sunday wrap. */
@@ -83,4 +84,23 @@ export function datedCalendarSegments(schedule, weekDate) {
       .filter((segment) => offset + segment.dayOffset >= 0 && offset + segment.dayOffset < 7)
       .map((segment) => ({ ...segment, date: dateKey(base) }));
   });
+}
+
+/** Combine touching study segments for display while preserving each original
+ * occurrence. Classes, recordings and calendar conflicts retain their own cards. */
+export function groupStudySegments(segments) {
+  const groups = [];
+  for (const segment of [...segments].sort((a, b) => a.day - b.day || a.start - b.start)) {
+    const previous = groups.at(-1);
+    const subject = segment.slot.subjectId;
+    if (subject && previous?.slot.subjectId === subject && previous.day === segment.day &&
+        previous.end === segment.start &&
+        [previous.slot, segment.slot].every(slot => !slot.calendarConflict && !isClass(slot.activity))) {
+      previous.end = segment.end;
+      previous.members.push(segment);
+    } else {
+      groups.push({ ...segment, members: [segment] });
+    }
+  }
+  return groups;
 }
