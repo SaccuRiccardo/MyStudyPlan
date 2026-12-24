@@ -1,3 +1,4 @@
+import { lectureError } from "../src/lib/lectures.js";
 import { calendarError } from "../src/lib/academicCalendar.js";
 import { toolsError } from "../src/lib/tools.js";
 import { daysBetween, priorityErrors } from "../src/lib/priorityEngine.js";
@@ -146,6 +147,8 @@ export function validateState(candidate) {
       )
     )
       invalid("Invalid subject.");
+    const academicIssue = lectureError(phase);
+    if (academicIssue) invalid(academicIssue);
     const priorityError = priorityErrors(phase)[0];
     if (priorityError) invalid(priorityError);
     if (

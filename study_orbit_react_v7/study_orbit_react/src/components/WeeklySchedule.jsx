@@ -1,3 +1,5 @@
+import { ActivityLabel } from "./LectureOverview.jsx";
+import { isClass } from "../lib/lectures.js";
 import { datedCalendarSegments } from "../lib/weekCalendar.js";
 import { datedMinutes } from "../lib/datedSchedule.js";
 import { EFFECTS } from "../lib/academicCalendar.js";
@@ -35,7 +37,7 @@ function Session({ phase, date, slot, segment, status, progress, onProgress, onE
     dateKey(status.event.base) === dateKey(date);
   return (
     <div
-      className={`session ${active ? "active" : ""} ${info.done ? "completed" : ""}`}
+      className={`session ${isClass(slot.activity) ? "class-session" : ""} ${active ? "active" : ""} ${info.done ? "completed" : ""}`}
     >
       <div className="session-time">
         <strong>{formatSlotTime(segment.start)}</strong>
@@ -58,6 +60,7 @@ function Session({ phase, date, slot, segment, status, progress, onProgress, onE
             </span>
           )}
         </div>
+        <ActivityLabel slot={slot} />
         {slot.calendarConflict && <strong className="academic-warning">Locked session conflicts with calendar availability</strong>}
         <input
           className="session-goal"

@@ -1,3 +1,4 @@
+import { lectureError } from "./lectures.js";
 import { calendarError } from "./academicCalendar.js";
 import { toolsError } from "./tools.js";
 import { priorityErrors } from "./priorityEngine.js";
@@ -90,6 +91,10 @@ export function migrateExport(raw) {
       )
     )
       throw new Error("Invalid phase availability in import.");
+    for (const phase of raw.phases) {
+      const error = lectureError(phase);
+      if (error) throw new Error(error);
+    }
     return raw;
   }
   if (raw.blocks && raw.handoffs && raw.phase) {

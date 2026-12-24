@@ -96,6 +96,7 @@ export function getSchedulePosition(phase, now = new Date(), datedSchedule) {
   let previous = null;
   for (const event of events) {
     const handoffEnd = previous &&
+      !previous.slot.academic && !event.slot.academic &&
       previous.slot.generated !== true && event.slot.generated !== true
       ? previous.end.getTime() + HANDOFF_MINUTES * 60000
       : -Infinity;
@@ -109,7 +110,7 @@ export function getSchedulePosition(phase, now = new Date(), datedSchedule) {
   // sessions' productive time intact.
   const handoff = events.find(
     (event) =>
-      !(study && (study.slot.generated === true || event.slot.generated === true)) &&
+      !(study && (study.slot.academic || event.slot.academic || study.slot.generated === true || event.slot.generated === true)) &&
       event.actualStart < event.end &&
       now >= event.end &&
       now < new Date(event.end.getTime() + HANDOFF_MINUTES * 60000),

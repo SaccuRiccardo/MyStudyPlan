@@ -65,7 +65,10 @@ export function WorkloadSummary({ workload }) {
       ["Normal goal", workload.normalGoal], ["Available capacity", workload.available],
       ["Adjusted goal", workload.adjustedGoal], ["Scheduled", workload.plannedHours],
       ["Locked commitments scheduled", workload.mandatory], ["Optional capacity", workload.optional],
-      ["Marked complete", workload.completedHours],
+      ...(workload.lectureHours || workload.markedTasks || workload.independentHours !== workload.plannedHours
+        ? [["Lectures and recordings", workload.lectureHours], ["Total academic time", workload.totalHours],
+          ["Academic time marked complete", workload.academicCompleted]]
+        : [["Marked complete", workload.completedHours]]),
     ].map(([label, amount]) => <div key={label}><dt>{label}</dt><dd>{hours(amount)}</dd></div>)}
   </dl>;
 }

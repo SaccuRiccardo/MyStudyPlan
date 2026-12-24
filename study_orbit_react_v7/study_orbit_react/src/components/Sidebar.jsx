@@ -101,7 +101,7 @@ export default function Sidebar({
                 </>}
                 <strong>{p.name}</strong>
                 <small>
-                  {formatHours(scheduledHours(p))}h / week · {p.subjects.length}{" "}
+                  {p.academicType === "lecture" ? "Lecture Period" : formatHours(scheduledHours(p)) + "h / week"} · {p.subjects.length}{" "}
                   subjects
                 </small>
               </span>
@@ -148,7 +148,7 @@ export default function Sidebar({
         <div className="progress-track">
           <div style={{ width: `${pct}%` }} />
         </div>
-        <p>{Math.round(pct)}% of {workload?.affected ? "adjusted goal" : "planned hours"} marked complete</p>
+        <p>{Math.round(pct)}% of {activePhase?.academicType === "lecture" ? "academic time" : workload?.affected ? "adjusted goal" : "planned hours"} marked complete</p>
       </div>
       <div className="sidebar-bottom">
         <button

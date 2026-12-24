@@ -148,7 +148,7 @@ export function allocateWeek(phase, asOf, { weights, academicCalendar } = {}) {
     Number.isFinite(slot.start) && Number.isFinite(slot.end) &&
     slot.start >= 0 && slot.end <= 2880 && slot.end > slot.start && slot.end - slot.start <= 720,
   );
-  if (locks.some((slot) => slot.calendarConflict))
+  if (dated?.conflicts.some(({ slot }) => slot.academic) || locks.some((slot) => slot.calendarConflict))
     errors.push("Resolve the locked calendar conflicts before allocating this dated week.");
   if (!validLocks)
     errors.push("Check the subjects and times of locked or protected sessions.");
@@ -186,7 +186,7 @@ export function allocateWeek(phase, asOf, { weights, academicCalendar } = {}) {
   });
 
   const requiredUnits = rows.reduce((total, { units }) => total + units, 0);
-  const budget = dated ? Math.min(capacityUnits, Math.max(requiredUnits, Math.floor(dated.adjustedGoal * 2))) : capacityUnits;
+  const budget = dated && !(phase.academicType === "lecture" && !dated.normalGoal) ? Math.min(capacityUnits, Math.max(requiredUnits, Math.floor(dated.adjustedGoal * 2))) : capacityUnits;
   let remaining = budget - requiredUnits;
   if (remaining < 0)
     errors.push(`Locked time, required work, weekly minimums and manual goals exceed available study time by ${formatHours(-remaining / 2)}h.`);

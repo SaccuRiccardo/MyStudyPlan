@@ -1,3 +1,7 @@
+import LecturePlanner from "./LecturePlanner.jsx";
+import { AcademicTotals } from "./LectureOverview.jsx";
+import { PHASE_TYPES, STUDY_TYPES, isLecture, lectureError, learningTasks } from "../lib/lectures.js";
+import { changedStudy } from "../lib/learningPlan.js";
 import { WorkloadSummary } from "./AcademicCalendar.jsx";
 import { calendarConflicts, previewCalendarWeek } from "../lib/calendarReview.js";
 import {
@@ -86,7 +90,7 @@ function title(step) {
 /** @brief Explain the decision the user makes at each planner step. */
 function description(step) {
   if (step === -1)
-    return "Start with a saved preset or build a week from scratch. Block lectures, commuting and other unavailable time. You can change these constraints later.";
+    return "Start with a saved preset or build a week from scratch. Reserve non-study commitments as unavailable time. You can change these constraints later.";
   return [
     "Add any course, project or regular study activity. Choose from your library or add a new subject. Renaming a subject updates its name everywhere.",
     "Set cognitive effort, exam dates and deadlines. Higher priorities receive more suggested time.",
@@ -105,6 +109,8 @@ export default function PhasePlanner({
   initialPreset = null,
   academicCalendar,
   previewDate,
+  blocks = {},
+  manageLectures,
   onSavePreset,
   mode,
   onSave,
@@ -112,6 +118,7 @@ export default function PhasePlanner({
 }) {
   const [draft, setDraft] = useState(() => {
     const phase = initialPhase ? clone(initialPhase) : { ...freshPhase(), smartPlanning: true };
+    phase.academicType ??= "independent";
     // Existing plans predate goal provenance. Keep those goals until the user
     // explicitly allows suggestions to replace them.
     phase.manualTargets = Object.fromEntries(
@@ -148,7 +155,7 @@ export default function PhasePlanner({
     return copyAvailabilityRows({ ...phase, planningMode: "flexible" });
   });
   const [acceptedCalendarConflict, setAcceptedCalendarConflict] = useState(false);
-  const [step, setStep] = useState(["duplicate", "recommendation"].includes(mode) ? 4 : -1);
+  const [step, setStep] = useState(manageLectures ? 0 : ["duplicate", "recommendation"].includes(mode) ? 4 : -1);
   const [visited, setVisited] = useState(mode === "create" ? -1 : 4);
   const [subjectText, setSubjectText] = useState("");
   const [presetNotice, setPresetNotice] = useState("");
@@ -158,7 +165,7 @@ export default function PhasePlanner({
   const [fillNotice, setFillNotice] = useState("");
   const [filling, setFilling] = useState(false);
   const asOf = dateKey(new Date());
-  const [fillFrom, setFillFrom] = useState(() => dateKey(mondayFor(new Date())));
+  const [fillFrom, setFillFrom] = useState(() => dateKey(mondayFor(manageLectures && previewDate ? parseDate(previewDate) : new Date())));
   const effortLabel = (subject) => draft.smartPlanning
     ? `Effort ${effortOf(subject)}/10 · Priority ${priorityOf(subject, asOf).score.toFixed(2)}`
     : priorityLabel(subject.tier);
@@ -205,6 +212,8 @@ export default function PhasePlanner({
   };
   /** @brief Remove a phase member while guarding protected commitments. */
   const removeSubject = (subject) => {
+    if ([...(draft.lectures || []), ...(draft.learningTasks || [])].some(item => item.subjectId === subject.id))
+      return setError("Remove this subject’s classes and learning tasks first.");
     if (draft.slots.some((s) => s.protected && s.subjectId === subject.id))
       return setError("A protected mandatory block uses this subject.");
     update((d) => {
@@ -313,9 +322,11 @@ export default function PhasePlanner({
       slots: preserved,
     });
     if (errors.length) return setError(errors[0]);
+    if (lectureError(draft)) return setError(lectureError(draft));
     if (!fillFrom) return setError("Choose a start date for Fill in Study needs.");
     const limitError = draft.subjects.flatMap(weeklyLimitErrors)[0];
     if (limitError) return setError(limitError);
+    setAcceptedCalendarConflict(false);
     setFilling(true);
     setError("");
     setFillNotice("");
@@ -324,6 +335,7 @@ export default function PhasePlanner({
         requestAnimationFrame(() => setTimeout(resolve, 0)),
       );
       const { phase: next, report } = suggestTimetable(draft, {
+        academicCalendar: isLecture(draft) ? academicCalendar : undefined,
         asOf: fillFrom, recurring: parseDate(fillFrom).getDay() === 1,
       });
       const { status, evaluation, reason } = report;
@@ -356,6 +368,7 @@ export default function PhasePlanner({
   };
   /** @brief Validate each wizard stage and save only a consistent final plan. */
   const goNext = () => {
+    if (step >= 0 && academicIssue) return setError(academicIssue);
     if (step === 1 && priorityErrors(draft).length)
       return setError(priorityErrors(draft)[0]);
     if (step === -1) {
@@ -383,8 +396,8 @@ export default function PhasePlanner({
     if (step === 4) {
       const saved = assignedTimetable(draft);
       const errors = flexibleErrors(saved);
-      if (lockedCalendarConflicts.length && !acceptedCalendarConflict)
-        return setError("Review the locked calendar conflicts before saving.");
+      if ((lockedCalendarConflicts.length || studyChanges.length) && !acceptedCalendarConflict)
+        return setError("Review the dated study changes and calendar conflicts before saving.");
       if (errors.length) return setError(errors[0]);
       onSave({ ...saved, totalTarget: targetSum(saved) });
       return;
@@ -394,9 +407,12 @@ export default function PhasePlanner({
     setError("");
   };
   const assigned = useMemo(() => assignedTimetable(draft), [draft]);
-  const calendarPreview = step === 4 && previewDate && academicCalendar
+  const academicIssue = lectureError(assigned);
+  const studyChanges = useMemo(() => step === 4 && !academicIssue && isLecture(assigned)
+    ? changedStudy(assigned, academicCalendar) : [], [step, academicIssue, assigned, academicCalendar]);
+  const calendarPreview = step === 4 && !academicIssue && previewDate && academicCalendar
     ? previewCalendarWeek(assigned, academicCalendar, previewDate) : null;
-  const lockedCalendarConflicts = useMemo(() => step === 4 && previewDate && academicCalendar
+  const lockedCalendarConflicts = useMemo(() => step === 4 && !academicIssue && previewDate && academicCalendar
     ? calendarConflicts([assigned], academicCalendar, null, previewDate) : [],
     [assigned, academicCalendar, previewDate, step]);
   const actual = hoursBySubject(assigned);
@@ -462,6 +478,16 @@ export default function PhasePlanner({
           </div>
           {step === -1 && (
             <>
+              <div className="academic-fields">
+                <label>Academic period
+                  <select aria-label="Academic period" value={draft.academicType}
+                    onChange={event => update(phase => { phase.academicType = event.target.value; })}>
+                    {Object.entries(PHASE_TYPES).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+                  </select>
+                </label>
+                <p>{isLecture(draft) ? "Set study windows here. Add classes and learning tasks in Subjects."
+                  : "Plan independent study using subject priorities, exams and deadlines."}</p>
+              </div>
               <div className="preset-bar">
                 <label>
                   Use a saved preset
@@ -705,6 +731,8 @@ export default function PhasePlanner({
                   </div>
                 ))}
               </div>
+              {isLecture(draft) && draft.subjects.length > 0 && <LecturePlanner
+                phase={assigned} update={update} calendar={academicCalendar} blocks={blocks} date={previewDate || asOf} />}
               {!draft.subjects.length && (
                 <p className="empty-small">
                   Your subject list is empty. Start with one course.
@@ -783,9 +811,9 @@ export default function PhasePlanner({
               <div className="edit-buttons">
                 <button
                   onClick={() => {
-                    const issue = priorityErrors(draft)[0];
+                    const issue = academicIssue || priorityErrors(draft)[0];
                     if (issue) return setError(issue);
-                    const suggested = suggestForAvailability(draft, asOf);
+                    const suggested = suggestForAvailability(draft, isLecture(draft) ? fillFrom || asOf : asOf, academicCalendar);
                     if (suggested.allocationErrors?.length)
                       return setError(suggested.allocationErrors.join(" "));
                     setFillNotice("");
@@ -988,6 +1016,12 @@ export default function PhasePlanner({
                             ))}
                           </select>
                         </label>
+                        {isLecture(draft) && slot.subjectId && <label>Study activity
+                          <select value={slot.activity || "study"} disabled={!!(slot.fixed || slot.protected)}
+                            onChange={event => changeSlot(slot.id, { activity: event.target.value })}>
+                            {Object.entries(STUDY_TYPES).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+                          </select>
+                        </label>}
                         {["start", "end"].map((field) => {
                           const parts = timeParts(slot[field]);
                           return (
@@ -1122,16 +1156,30 @@ export default function PhasePlanner({
                   <strong>{draft.subjects.length}</strong>
                 </div>
               </div>
+              <h4>{PHASE_TYPES[draft.academicType]}</h4>
+              {academicIssue && <p role="alert">{academicIssue}</p>}
+              {isLecture(draft) && calendarPreview && <>
+                <AcademicTotals workload={calendarPreview} />
+                <p>{learningTasks(assigned).filter(task => !assigned.placements?.some(row => row.id === task.id)).length} unscheduled tasks or recordings. Review times in Subjects.</p>
+              </>}
               <p className="draft-note">Review this draft before saving. Save phase makes it active.</p>
               <TemplateDetails phases={phases} phase={assigned} from={fillFrom} academicCalendar={academicCalendar} />
               {calendarPreview?.affected && <div className="academic-section">
                 <h4>Calendar-adjusted week containing {previewDate}</h4>
                 <WorkloadSummary workload={calendarPreview} />
               </div>}
-              {lockedCalendarConflicts.length > 0 && <label className="academic-check academic-warning">
+              {studyChanges.length > 0 && <details className="lecture-row">
+                <summary>Review {studyChanges.length} study changes for classes, travel or tasks</summary>
+                {studyChanges.map(({ date, slot, proposed }) => <p key={date + slot.id}>
+                  {date} · {subjectName(assigned, slot.subjectId)} · {formatSlotTime(slot.start)}–{formatSlotTime(slot.end)} → {
+                    !proposed ? "Excused" : proposed.calendarConflict ? "Conflict" :
+                      formatSlotTime(proposed.start) + "–" + formatSlotTime(proposed.end)}
+                </p>)}
+              </details>}
+              {(lockedCalendarConflicts.length > 0 || studyChanges.length > 0) && <label className="academic-check academic-warning">
                 <input type="checkbox" checked={acceptedCalendarConflict} onChange={(e) => setAcceptedCalendarConflict(e.target.checked)} />
-                Keep {lockedCalendarConflicts.length} locked commitments and show calendar conflicts
-                (first reviewed conflict on {lockedCalendarConflicts[0].day})
+                Approve dated study changes and retain {lockedCalendarConflicts.length} flagged commitments
+                {lockedCalendarConflicts.length > 0 && " · First conflict on " + lockedCalendarConflicts[0].day}
               </label>}
               <div className="review-columns">
                 <div>

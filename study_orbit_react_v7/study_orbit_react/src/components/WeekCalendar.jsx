@@ -1,3 +1,5 @@
+import { ActivityLabel } from "./LectureOverview.jsx";
+import { isClass } from "../lib/lectures.js";
 import { useNarrow } from "../hooks/useNarrow.js";
 import CalendarNow from "./CalendarNow.jsx";
 import { memo, useState } from "react";
@@ -58,7 +60,7 @@ function WeekCalendar({ phase, today, progress, selectedDate, onSelectDate, onOp
           <h2 id="weekCalendarTitle">Your week at a glance</h2>
         </div>
         <span className="hours-bubble">
-          {formatHours(workload.plannedHours)}h
+          {formatHours(workload.totalHours)}h
         </span>
       </div>
       <div className="calendar-week-controls">
@@ -136,7 +138,7 @@ function WeekCalendar({ phase, today, progress, selectedDate, onSelectDate, onOp
                     const status = [done && "Completed", locked && "Locked", slot.calendarConflict && "Calendar conflict", segment.continued && "Continued"].filter(Boolean).join(" · ");
                     return (
                       <button type="button" key={`${date}-${slot.id}`}
-                        className={`calendar-session ${done ? "done" : ""} ${slot.calendarConflict ? "calendar-session-conflict" : ""} ${length < 65 ? "short" : ""}`}
+                        className={`calendar-session ${isClass(slot.activity) ? "class-session" : ""} ${done ? "done" : ""} ${slot.calendarConflict ? "calendar-session-conflict" : ""} ${length < 65 ? "short" : ""}`}
                         title={`${time} ${name} ${status} · Open study diary`}
                         onClick={() => onOpenSession?.(slot.subjectId, { phaseId: phase.id, date, slotId: slot.id, start: slot.start, end: slot.end })}
                         style={{
@@ -145,6 +147,7 @@ function WeekCalendar({ phase, today, progress, selectedDate, onSelectDate, onOp
                         }}>
                         <strong>{done && "✓ "}{locked && <LockKeyhole size={12} aria-hidden="true" />}{name}</strong>
                         <span>{time}</span>
+                        <ActivityLabel slot={slot} />
                         {status && <small>{status}</small>}
                         <span className="sr-only">Open study diary</span>
                       </button>

@@ -36,11 +36,11 @@ export function useAvailability(phase, preset) {
 }
 
 /** Suggest weekly goals for the draft, preserving its timetable and manual goals. */
-export function suggestForAvailability(phase, asOf = dateKey(new Date())) {
+export function suggestForAvailability(phase, asOf = dateKey(new Date()), academicCalendar) {
   const weights = phase.smartPlanning ? undefined : Object.fromEntries(
     phase.subjects.map(({ id, tier }) => [id, TIER_WEIGHTS[tier] || 1]),
   );
-  const { targetHours, totalTarget, errors } = allocateWeek(phase, asOf, { weights });
+  const { targetHours, totalTarget, errors } = allocateWeek(phase, asOf, { weights, academicCalendar: phase.academicType === "lecture" ? academicCalendar : undefined });
   if (errors.length) return { ...phase, allocationErrors: errors };
   return { ...phase, targetHours, totalTarget };
 }

@@ -17,7 +17,9 @@ export default function RecommendationReview({ phases, phase, day, blocks, journ
   const [previewing, setPreviewing] = useState(false);
   const [previewError, setPreviewError] = useState("");
   const [storageError, setStorageError] = useState(false);
-  const review = useMemo(() => assessReview(phase, day, read(key)), [phase, day, key, revision]);
+  const planningCalendar = phase.academicType === "lecture" ? academicCalendar : undefined;
+  const review = useMemo(() => assessReview(phase, day, read(key), planningCalendar),
+    [phase, day, key, revision, planningCalendar]);
   const { report, record } = review;
   const dated = useMemo(() => {
     if (!academicCalendar) return null;
@@ -41,7 +43,7 @@ export default function RecommendationReview({ phases, phase, day, blocks, journ
     setPreview(null);
     try {
       await new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve, 0)));
-      const result = previewReview(phase, review, day, blocks, journal);
+      const result = previewReview(phase, review, day, blocks, journal, planningCalendar);
       if (!result) throw new Error("The plan changed. Recalculate recommendations.");
       setPreview({ review, blocks, journal, result });
     } catch (error) {

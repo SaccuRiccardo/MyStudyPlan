@@ -13,7 +13,7 @@ export default function AllocationCard({ phase, completed = {}, weekStart, workl
     <p className="card-desc">Week of {weekStart}</p>
     <WorkloadSummary workload={workload} />
     <div className="allocation-summary">
-      <strong>{workload.expected === 0 ? "No study expected this week" : `${workload.percent}% of adjusted goal marked complete`}</strong>
+      <strong>{workload.expected === 0 ? "No study expected this week" : `${workload.percent}% of ${phase.academicType === "lecture" ? "academic time" : "adjusted goal"} marked complete`}</strong>
       <p>{workload.missed > 0
         ? `${formatHours(workload.missed)}h of scheduled study elapsed without a completion mark.`
         : "No elapsed study sessions awaiting a completion mark."}</p>

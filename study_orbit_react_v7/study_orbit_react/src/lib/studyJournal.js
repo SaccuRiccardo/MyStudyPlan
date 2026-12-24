@@ -1,3 +1,4 @@
+import { ACTIVITIES } from "./lectures.js";
 import { blockKey, dateKey, parseDate } from "./time.js";
 
 const record = (value) =>
@@ -35,6 +36,9 @@ export function journalValidationError(journal) {
         !(entry.updatedAt === null || timestamp(entry.updatedAt)) ||
         fields.some((field) => typeof entry[field] !== (field === "done" ? "boolean" : "string")) ||
         !Array.isArray(entry.revisions)) return "Invalid study journal entry.";
+    if ((entry.activity !== undefined && !Object.hasOwn(ACTIVITIES, entry.activity)) ||
+        (entry.occurrenceId !== undefined && typeof entry.occurrenceId !== "string") ||
+        (entry.taskId !== undefined && typeof entry.taskId !== "string")) return "Invalid academic activity.";
     if ((entry.start === null) !== (entry.end === null) ||
         (entry.start !== null && (!Number.isFinite(entry.start) || !Number.isFinite(entry.end) ||
           entry.start < 0 || entry.end > 2880 || entry.end <= entry.start)))
@@ -90,6 +94,9 @@ export function saveJournalEntry(state, context, patch, at = new Date().toISOStr
       slotId: context.slotId || null,
       start: Number.isFinite(context.start) ? context.start : null,
       end: Number.isFinite(context.end) ? context.end : null,
+      ...(context.activity && { activity: context.activity }),
+      ...(context.occurrenceId && { occurrenceId: context.occurrenceId }),
+      ...(context.taskId && { taskId: context.taskId }),
       ...before,
       createdAt: timestamp(previous?.createdAt) ? previous.createdAt : at,
       updatedAt: at,

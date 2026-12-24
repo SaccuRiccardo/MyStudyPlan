@@ -1,3 +1,4 @@
+import LectureOverview from "./components/LectureOverview.jsx";
 import AcademicCalendar from "./components/AcademicCalendar.jsx";
 import { createDatedSchedule, weekWorkload } from "./lib/datedSchedule.js";
 import { calendarShortfalls } from "./lib/calendarReview.js";
@@ -296,6 +297,7 @@ export default function App() {
       subjectId: editor.subjectId,
       subjectName: subject?.name || "Subject",
       phaseName: phase?.name || "",
+      activity: slot?.activity, occurrenceId: slot?.occurrenceId, taskId: slot?.taskId,
       start: slot?.start ?? null,
       end: slot?.end ?? null,
     };
@@ -323,7 +325,10 @@ export default function App() {
     const state = dataRef.current;
     const phaseId = detail && Object.hasOwn(detail, "phaseId") ? detail.phaseId : state.phase;
     const phase = state.phases.find((p) => p.id === phaseId);
-    const slot = phase?.slots.find((s) => s.id === detail?.slotId);
+    const slot = phase && detail?.slotId && detail.date
+      ? createDatedSchedule(phase, state.academicCalendar).slotsOn(parseDate(detail.date))
+        .find(item => item.id === detail.slotId) || phase.slots.find(item => item.id === detail.slotId)
+      : null;
     const subject = state.subjects.find((s) => s.id === subjectId);
     const date = detail?.date || dateKey(new Date());
     const id = detail?.id || (slot ? blockKey(phase.id, parseDate(date), slot.id) : undefined);
@@ -341,6 +346,9 @@ export default function App() {
       phaseName: stored?.phaseName ?? detail?.phaseName ?? phase?.name ?? "",
       date,
       slotId: detail?.slotId ?? null,
+      activity: stored?.activity ?? detail?.activity ?? slot?.activity,
+      occurrenceId: stored?.occurrenceId ?? slot?.occurrenceId,
+      taskId: stored?.taskId ?? slot?.taskId,
       start: stored?.start ?? detail?.start ?? slot?.start ?? null,
       end: stored?.end ?? detail?.end ?? slot?.end ?? null,
     });
@@ -519,16 +527,19 @@ export default function App() {
     (key, patch, record = true) =>
       change(
         (d) => {
-          const phase = d.phases.find((p) => key.startsWith(`${p.id}:`));
-          const slot = phase?.slots.find((s) => key.endsWith(`:${s.id}`));
+          const phase = d.phases.find(p => key.startsWith(p.id + ":") &&
+            /^\d{4}-\d{2}-\d{2}:/.test(key.slice(p.id.length + 1)));
+          const date = phase && key.slice(phase.id.length + 1, phase.id.length + 11);
+          const id = phase && key.slice(phase.id.length + 12);
+          const occurrence = phase && createDatedSchedule(phase, d.academicCalendar).slotsOn(parseDate(date))
+            .find(item => item.id === id);
+          const slot = occurrence || phase?.slots.find(item => item.id === id);
           if (phase && slot) {
-            const date = key.slice(phase.id.length + 1, -slot.id.length - 1);
-            const occurrence = createDatedSchedule(phase, d.academicCalendar).slotsOn(parseDate(date))
-              .find((item) => item.id === slot.id) || slot;
             const entry = saveJournalEntry(d, {
               subjectId: slot.subjectId, subjectName: subjectName(phase, slot.subjectId),
               phaseId: phase.id, phaseName: phase.name, date, slotId: slot.id,
-              start: occurrence.start, end: occurrence.end,
+              start: slot.start, end: slot.end, activity: slot.activity,
+              occurrenceId: slot.occurrenceId, taskId: slot.taskId,
             }, patch);
             if (!record) {
               const baseline = goalEditGroups.current.get(key);
@@ -609,6 +620,11 @@ export default function App() {
   /** @brief Remove a subject in local memory immediately; disk persistence stays in the background. */
   const removeLibrarySubject = useCallback(
     (id) => {
+      if (dataRef.current.phases.some(phase => [...(phase.lectures || []), ...(phase.learningTasks || [])]
+          .some(row => row.subjectId === id))) {
+        setNotice("Remove linked lectures and tasks in the phase planner before deleting this subject.");
+        return;
+      }
       if (!discardCollection()) return;
       resetCollection(n => n + 1);
       change((state) => {
@@ -659,7 +675,7 @@ export default function App() {
         data={data}
         now={now}
         activePhase={activePhase}
-        hoursDone={hoursDone}
+        hoursDone={activePhase?.academicType === "lecture" ? workload.academicCompleted : hoursDone}
         workload={workload}
         view={view}
         onNavigate={navigateView}
@@ -811,7 +827,10 @@ export default function App() {
                         onEdit={openEditor}
                       />
                     </div>
-                    <DaySummary phase={activePhase} today={calendarToday} blocks={data.blocks} hoursDone={hoursDone} schedule={datedSchedule} workload={workload} />
+                    <DaySummary phase={activePhase} today={calendarToday} blocks={data.blocks} hoursDone={activePhase?.academicType === "lecture" ? workload.academicCompleted : hoursDone} schedule={datedSchedule} workload={workload} />
+                    {activePhase.academicType === "lecture" && <LectureOverview phase={activePhase} today={todayKey}
+                      schedule={datedSchedule} blocks={data.blocks} workload={selectedWorkload} onSelectDate={selectDate}
+                      onEdit={() => setWizard({ mode: "edit", phase: clone(activePhase), key: uid(), manageLectures: true })} />}
                     {activePhase.availability && <RecommendationReview phases={data.phases} key={activePhase.id} phase={activePhase} day={todayKey}
                       academicCalendar={data.academicCalendar} onCalendar={() => navigateView("academic")}
                       blocks={data.blocks} journal={data.journal} onDraft={phase => setWizard({
@@ -884,8 +903,10 @@ export default function App() {
           library={data.subjects}
           presets={data.presets}
           initialPreset={wizard.preset}
+          manageLectures={wizard.manageLectures}
           academicCalendar={data.academicCalendar}
           previewDate={selectedDate}
+          blocks={data.blocks}
           onSavePreset={savePreset}
           onSave={phase => {
             if (wizard.mode === "recommendation" && (wizard.day !== dateKey(new Date()) ||

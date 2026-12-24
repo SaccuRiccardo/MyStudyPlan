@@ -121,12 +121,12 @@ function template(availability, from, days) {
 // Count complete occurrences up to civil midnight, including overnight
 // sessions only when their end lies inside the interval.
 function scheduledThrough(phase, from, until, subjectId, calendar) {
-  if (calendar && from <= until) {
+  if ((calendar || phase.academicType === "lecture") && from <= until) {
     const schedule = createDatedSchedule(phase, calendar);
     const cutoff = parseDate(addDays(until, 1));
     return calendarDates(from, until).reduce((sum, date) => {
       const base = parseDate(date);
-      return sum + schedule.slotsOn(base).filter(slot => !slot.calendarConflict &&
+      return sum + schedule.slotsOn(base).filter(slot => !slot.academic && !slot.calendarConflict &&
         slot.subjectId === subjectId && datedTime(base, slot.end) <= cutoff)
         .reduce((minutes, slot) => minutes + datedMinutes(base, slot), 0);
     }, 0);
@@ -196,7 +196,7 @@ export function generate(config, rows = propose(config), cache = new Map()) {
   )
     throw Error("Name every phase and keep start dates in increasing order.");
   const remaining = new Map();
-  return rows.map(({ from, name, reason }, index) => {
+  return rows.map(({ from, name, reason, academicType = config.academicType || "independent" }, index) => {
     const until = rows[index + 1]
       ? addDays(rows[index + 1].from, -1)
       : config.end;
@@ -246,6 +246,11 @@ export function generate(config, rows = propose(config), cache = new Map()) {
     });
     const base = {
       ...config.preferences,
+      academicType,
+      ...(academicType === "lecture" && {
+        lectures: structuredClone((config.lectures || []).filter(row => subjects.some(subject => subject.id === row.subjectId))),
+        activityEffort: structuredClone(config.activityEffort || {}),
+      }),
       subjects,
       availability,
       smartPlanning: true,

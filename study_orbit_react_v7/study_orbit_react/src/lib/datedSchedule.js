@@ -1,3 +1,5 @@
+import { preserveSession } from "./studyBlocks.js";
+import { academicSessions, activityEffort, isClass, isLecture, withinPeriod } from "./lectures.js";
 import { progressForWeek } from "./progress.js";
 import { studyWindows } from "./availability.js";
 import { eventsOn } from "./academicCalendar.js";
@@ -6,8 +8,7 @@ import { datedTime, blockKey, dateKey, mondayFor, mondayIndex, parseDate, shiftD
 const DAY = 1440;
 const MINUTE = 60000;
 const locked = (slot) => slot.fixed || slot.protected;
-const inPhase = (phase, key) =>
-  !phase.period || (key >= phase.period.from && key <= phase.period.until);
+
 
 function merge(intervals) {
   const result = [];
@@ -71,12 +72,16 @@ function takeMinutes(windows, date, budget) {
 /** Resolve one phase against approved civil dates. Cache only for the lifetime of those inputs. */
 export function createDatedSchedule(phase, calendar) {
   const days = new Map(), occurrences = new Map();
+  const academics = academicSessions(phase);
+  const taskDates = new Map();
+  for (const [date, sessions] of academics)
+    for (const slot of sessions) if (slot.taskId) taskDates.set(slot.taskId, date);
   const availability = phase?.availability?.windows || [];
   const blocked = availability.filter((window) => window.kind === "unavailable");
   const baseline = [...studyWindows(availability), ...(phase?.slots || [])];
   const civil = (rows, date, restrictToPhase = false) => merge([
     ...civilPieces(rows, date, 0),
-    ...(!restrictToPhase || inPhase(phase, dateKey(shiftDate(date, -1)))
+    ...(!restrictToPhase || withinPeriod(phase, dateKey(shiftDate(date, -1)))
       ? civilPieces(rows, shiftDate(date, -1), DAY) : []),
   ]);
 
@@ -94,7 +99,7 @@ export function createDatedSchedule(phase, calendar) {
         .map((window) => ({ start: Math.max(0, window.start - DAY), end: window.end - DAY }));
       if (tails.length) custom.set(event.id, [...(custom.get(event.id) || []), ...tails]);
     }
-    const active = Boolean(phase && inPhase(phase, key));
+    const active = Boolean(phase && withinPeriod(phase, key));
     const normal = active ? subtract(civil(baseline, date, true), civil(blocked, date)) : [];
     const closed = effects.some((event) => ["rest", "unavailable"].includes(event.effect));
     const optional = !closed && effects.some((event) => event.effect === "optional");
@@ -114,9 +119,40 @@ export function createDatedSchedule(phase, calendar) {
       const left = limit - reserved.reduce((sum, window) => sum + datedMinutes(date, window), 0);
       usable = merge([...reserved, ...takeMinutes(subtract(usable, locks), date, left)]);
     }
+    const sessions = (academics.get(key) || []).map(slot => ({ ...slot }));
+    const occupied = sessions.map(slot => ({ start: slot.occupiedStart, end: slot.occupiedEnd }));
+    const overlaps = (a, b) => a.start < b.end && b.start < a.end;
+    const contains = (window, slot) => window.start <= slot.start && window.end >= slot.end;
+    let budget = limit;
+    for (const [i, slot] of sessions.entries()) {
+      const interval = occupied[i];
+      const length = datedMinutes(date, slot);
+      const outside = slot.taskId ? !usable.some(window => contains(window, slot))
+        : customWindows.some(windows => !windows.some(window => contains(window, interval)));
+      if (closed || optional || outside || length > budget ||
+          civil(blocked, date).some(block => overlaps(block, interval)) ||
+          locks.some(lock => overlaps(lock, interval)) ||
+          occupied.some((other, j) => i !== j && overlaps(other, interval))) slot.calendarConflict = true;
+      if (!slot.calendarConflict) budget -= length;
+    }
+    // A changed academic calendar can invalidate a previously approved prerequisite.
+    // Earlier dates resolve independently. Same-day prerequisites precede their dependants.
+    for (const slot of [...sessions].sort((a, b) => a.start - b.start)) {
+      if (!slot.dependencies || slot.calendarConflict) continue;
+      for (const id of slot.dependencies) {
+        const earlier = taskDates.get(id);
+        const candidates = earlier === key ? sessions : earlier && earlier < key ? day(parseDate(earlier)).sessions : [];
+        if (!candidates.some(item => item.taskId === id && !item.calendarConflict)) slot.calendarConflict = true;
+      }
+    }
+    if (sessions.length) {
+      usable = subtract(usable, occupied);
+      if (Number.isFinite(budget)) usable = takeMinutes(usable, date, budget);
+    }
     const result = {
-      active, events, normal, usable, optional, closed, custom: customWindows.length > 0,
-      affected: effects.length > 0 || customWindows.length > 0,
+      active, events, normal, usable, optional, closed, sessions,
+      studyBaseline: sessions.length ? subtract(normal, occupied) : normal, custom: customWindows.length > 0,
+      affected: sessions.length > 0 || effects.length > 0 || customWindows.length > 0,
     };
     days.set(key, result);
     return result;
@@ -125,7 +161,7 @@ export function createDatedSchedule(phase, calendar) {
   function slotsOn(base) {
     const key = dateKey(base);
     if (occurrences.has(key)) return occurrences.get(key);
-    if (!phase || !inPhase(phase, key)) return [];
+    if (!phase || !withinPeriod(phase, key)) return [];
     const today = day(base), tomorrow = day(shiftDate(base, 1));
     const rows = phase.slots.filter((slot) => slot.day === mondayIndex(base));
     if (!today.affected && !tomorrow.affected && tomorrow.active &&
@@ -163,12 +199,13 @@ export function createDatedSchedule(phase, calendar) {
         free = subtract(free, [fit]);
       }
     }
+    projected.push(...today.sessions);
     projected.sort((a, b) => a.start - b.start);
     occurrences.set(key, projected);
     return projected;
   }
 
-  return { day, slotsOn };
+  return { day, slotsOn, academicDates: [...academics.keys()] };
 }
 
 const addHours = (hours, subject, value) => {
@@ -189,14 +226,44 @@ export function weekWorkload(phase, calendar, date, { blocks = {}, journal = {},
   const conflicts = [];
   let normalCapacity = 0, available = 0, optional = 0, mandatory = 0, missed = 0;
   let affected = false;
+  let lectureHours = 0, taskHours = 0, mandatoryHours = 0, markedLecture = 0, markedTasks = 0;
+  const academicDays = [];
   for (let offset = 0; offset < 7; offset++) {
     const base = shiftDate(monday, offset);
     const day = schedule.day(base);
     affected ||= day.affected || !day.active;
-    normalCapacity += capacity(base, day.normal);
+    normalCapacity += capacity(base, day.studyBaseline);
     if (day.optional) optional += capacity(base, day.usable);
     else available += capacity(base, day.usable);
     const projected = new Map(schedule.slotsOn(base).map((slot) => [slot.id, slot]));
+    let effortMinutes = 0, reservedEffort = 0;
+    for (const slot of projected.values()) {
+      if (slot.calendarConflict) {
+        if (slot.academic) conflicts.push({ date: dateKey(base), slot });
+        continue;
+      }
+      const minutes = datedMinutes(base, slot);
+      const effort = minutes * activityEffort(phase, slot);
+      effortMinutes += effort;
+      if (!slot.academic) {
+        if (slot.protected) mandatoryHours += minutes / 60;
+        continue;
+      }
+      reservedEffort += effort;
+      const key = blockKey(phase.id, base, slot.id);
+      const done = blocks[key]?.done;
+      const snapshot = journal[key];
+      const recordedHours = snapshot?.start != null ? elapsed(base, snapshot) : minutes / 60;
+      if (slot.mandatory) mandatoryHours += minutes / 60;
+      if (isClass(slot.activity)) {
+        lectureHours += minutes / 60;
+        if (done) markedLecture += recordedHours;
+      } else {
+        taskHours += minutes / 60;
+        if (done) markedTasks += recordedHours;
+      }
+    }
+    academicDays.push({ date: dateKey(base), effortMinutes, reservedEffort });
     for (const slot of phase.slots.filter((slot) => slot.day === offset)) {
       const display = projected.get(slot.id);
       if (display?.calendarConflict) conflicts.push({ date: dateKey(base), slot });
@@ -224,11 +291,16 @@ export function weekWorkload(phase, calendar, date, { blocks = {}, journal = {},
   const { markedHours: completedHours, bySubject: completed } = progressForWeek(phase, blocks, date, journal);
   const plannedHours = sumHours(planned);
   // Regular weeks keep the existing scheduled-hours denominator.
-  const expected = affected ? adjustedGoal : plannedHours;
+  const independentHours = plannedHours + taskHours;
+  const totalHours = independentHours + lectureHours;
+  const academicCompleted = completedHours + markedLecture + markedTasks;
+  const expected = isLecture(phase) ? totalHours : affected ? adjustedGoal : plannedHours;
+  const progress = isLecture(phase) ? academicCompleted : completedHours;
   return {
     normalGoal, adjustedGoal, adjustedGoals, normalGoals, normalCapacity, available, optional,
     mandatory, planned, plannedHours, completed, completedHours, conflicts, missed, affected,
-    expected, percent: expected ? Math.min(100, Math.floor(completedHours / expected * 100 + 1e-8)) : affected ? 100 : 0,
+    lectureHours, independentHours, totalHours, mandatoryHours, academicCompleted, markedLecture, markedTasks, academicDays,
+    expected, percent: expected ? Math.min(100, Math.floor(progress / expected * 100 + 1e-8)) : affected ? 100 : 0,
   };
 }
 
@@ -236,13 +308,23 @@ export function weekWorkload(phase, calendar, date, { blocks = {}, journal = {},
 /** Prepare an ephemeral Monday-based input for the existing planning engines.
  * Civil windows are already resolved; no dated input is saved as a template. */
 export function datedPlanningInput(phase, calendar, asOf) {
-  if (!calendar) return phase;
+  if (phase.datedWorkload || (!calendar && !isLecture(phase))) return phase;
   const monday = mondayFor(parseDate(asOf));
   const schedule = createDatedSchedule(phase, calendar);
   const workload = weekWorkload(phase, calendar, monday, { schedule });
   if (!workload.affected) return phase;
   const dates = Array.from({ length: 7 }, (_, index) => shiftDate(monday, index));
-  const slots = dates.flatMap(schedule.slotsOn);
+  const slots = dates.flatMap(schedule.slotsOn).filter(slot => !slot.academic);
+  // Preserve the template's manual rows during a refill. A dated projection
+  // may shorten them for display, but cannot authorise changing their template.
+  if (isLecture(phase)) {
+    for (const original of phase.slots.filter(slot => slot.subjectId && preserveSession(slot))) {
+      const index = slots.findIndex(slot => slot.id === original.id);
+      if (index < 0) slots.push({ ...original, calendarConflict: true });
+      else if (slots[index].start !== original.start || slots[index].end !== original.end)
+        slots[index] = { ...original, calendarConflict: true };
+    }
+  }
   const windows = dates.flatMap((date, day) => {
     const { optional, usable } = schedule.day(date);
     if (optional) return [];

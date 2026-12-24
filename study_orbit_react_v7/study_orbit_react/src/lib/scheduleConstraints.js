@@ -48,6 +48,8 @@ export function scheduleConstraints(phase, asOf, from, recurring) {
 
   function validate(candidate) {
     const violations = invalidWindows ? [{ code: "invalidAvailability" }] : [];
+    for (const { slot } of phase.datedWorkload?.conflicts || [])
+      if (slot.academic) violations.push({ code: "academicConflict", id: slot.id, subjectId: slot.subjectId });
     const slots = [];
     const ids = new Set();
     for (const [index, s] of candidate.entries()) {
@@ -61,6 +63,7 @@ export function scheduleConstraints(phase, asOf, from, recurring) {
       if (!cutoffs.has(s.subjectId)) report("unknownSubject");
       if (s.id != null && ids.has(s.id)) report("duplicateId");
       ids.add(s.id);
+      if (s.calendarConflict && !locked(s)) report("academicConflict");
       const original = locks.some(lock => matches(lock, s));
       if (original && locks.some(lock => lock.calendarConflict && matches(lock, s))) report("lockedCalendarConflict");
       if (locked(s) && !original) report("unexpectedLock");

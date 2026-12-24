@@ -1,3 +1,4 @@
+import { PHASE_TYPES } from "../lib/lectures.js";
 import { Preferences, TemplateDetails } from "./PlanningDetails.jsx";
 import { memo, useState, useRef, useEffect } from "react";
 import { addDays, generate, propose } from "../lib/collections.js";
@@ -80,7 +81,8 @@ function Collections({ data, active, dirty, onApprove, today }) {
     setBusy(true);
     await new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve, 0)));
     try {
-      const inputs = { ...config, academicCalendar: data.academicCalendar };
+      const inputs = { ...config, academicCalendar: data.academicCalendar,
+        lectures: active?.lectures, activityEffort: active?.activityEffort };
       const ranges = rows || propose(inputs);
       const phases = generate(inputs, ranges, cache.current);
       review({ rows: ranges, phases, calendarKey });
@@ -246,7 +248,7 @@ function Collections({ data, active, dirty, onApprove, today }) {
           </h3>
           <p>
             Priorities compare the previous phase with this one. Approval saves the collection without switching your active phase.
-            Move a start date to resize adjacent phases. Removing a phase
+            Lecture periods copy matching classes from the active phase. Add or edit classes and tasks in the phase planner after approval. Move a start date to resize adjacent phases. Removing a phase
             extends its neighbour. Exam, deadline and availability boundaries
             are fixed. Change these in the configuration.
           </p>
@@ -265,6 +267,16 @@ function Collections({ data, active, dirty, onApprove, today }) {
                 <h3>Phase {i + 1} · {from} – {until}</h3>
                 <strong>{until < today ? "Past dates" : from > today ? "Upcoming" : "Includes today"} · Preview only</strong>
                 <div className="collection-fields">
+                  <label>Academic period
+                    <select aria-label={`Academic period for phase ${i + 1}`} value={p.academicType || "independent"}
+                      onChange={event => {
+                        const next = structuredClone(draft.rows);
+                        next[i].academicType = event.target.value;
+                        preview(next);
+                      }}>
+                      {Object.entries(PHASE_TYPES).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+                    </select>
+                  </label>
                   <label>
                     Phase name
                     <input

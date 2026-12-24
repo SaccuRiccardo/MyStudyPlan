@@ -8,7 +8,7 @@ export function calendarShortfalls(phase, schedule, asOf, blocks = {}, now) {
   const monday = mondayFor(parseDate(asOf));
   const occurrences = Array.from({ length: 7 }, (_, index) => {
     const base = shiftDate(monday, index);
-    return schedule.slotsOn(base).filter((slot) => !slot.calendarConflict).map((slot) => ({ slot, base }));
+    return schedule.slotsOn(base).filter((slot) => !slot.academic && !slot.calendarConflict).map((slot) => ({ slot, base }));
   }).flat();
   return phase.subjects.flatMap((subject) => requiredBy(phase, subject, asOf).flatMap((due) => {
     const cutoff = shiftDate(parseDate(due.date), 1);
@@ -36,7 +36,7 @@ export function previewCalendarWeek(phase, calendar, key, blocks, journal) {
 
 /** Review the next year of recurrence, plus the selected week and explicit event ranges. */
 export function calendarConflicts(phases, calendar, previous, previewDate, today = new Date()) {
-  const relevant = phases.filter((phase) => phase.slots.some((slot) => slot.fixed || slot.protected));
+  const relevant = phases.filter((phase) => phase.academicType === "lecture" || phase.slots.some((slot) => slot.fixed || slot.protected));
   if (!relevant.length) return [];
   const week = mondayFor(parseDate(previewDate));
   const dates = new Set(calendarDates(dateKey(week), dateKey(shiftDate(week, 6))));
@@ -46,6 +46,16 @@ export function calendarConflicts(phases, calendar, previous, previewDate, today
     for (const date of calendarDates(first, last)) dates.add(date);
   };
   addRange(dateKey(today), dateKey(shiftDate(today, 366)));
+  for (const phase of relevant) {
+    if (phase.academicType !== "lecture") continue;
+    for (const row of phase.lectures || []) {
+      if (row.date) dates.add(row.date);
+      if (row.weekly && row.until && row.date && row.until >= row.date)
+        addRange(row.date, row.until);
+      for (const change of row.changes || []) if (change.date) dates.add(change.date);
+    }
+    for (const placement of phase.placements || []) dates.add(placement.date);
+  }
   for (const event of [...(calendar?.events || []), ...(previous?.events || [])]) {
     if (event.effect === "note") continue;
     const yearEnd = dateKey(shiftDate(parseDate(event.start), 366));

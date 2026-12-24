@@ -1,3 +1,4 @@
+import { lectureError } from "./lectures.js";
 import { calendarError, emptyCalendar } from "./academicCalendar.js";
 import { composeStudyBlocks, MAX_STUDY_BLOCK_MINUTES } from "./studyBlocks.js";
 import { effortOf } from "./priorityEngine.js";
@@ -56,6 +57,7 @@ export const uid = () =>
   `id-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 /** @brief Start a blank independent draft without creating personal data. */
 export const freshPhase = () => ({
+  academicType: "independent",
   id: uid(),
   name: "",
   subjects: [],
@@ -454,6 +456,10 @@ export function normalizeState(input) {
           data.blocks[`${prefix}${date}:${newId}`] = clone(value);
       }
     }
+  }
+  for (const phase of data.phases) {
+    const error = lectureError(phase);
+    if (error) throw new Error(error);
   }
   const library = new Map();
   for (const subject of [

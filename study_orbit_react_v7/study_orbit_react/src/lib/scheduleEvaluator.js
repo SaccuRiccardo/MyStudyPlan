@@ -86,16 +86,18 @@ function practice(course, minutes, actual) {
   };
 }
 
-function dailyMetrics(day, capacityMinutes, slots, courses, preferred, overhead) {
+function dailyMetrics(day, capacityMinutes, slots, courses, preferred, overhead, phase) {
   const subjects = new Set();
-  let scheduledMinutes = 0, productiveMinutes = 0, workload = 0;
+  let scheduledMinutes = 0, productiveMinutes = 0;
+  let workload = phase.datedWorkload?.academicDays?.[day].reservedEffort || 0;
   let transitions = 0, runs = 0, switching = 0, consecutive = 0;
   let shortBlocks = 0, short = 0, duration = 0;
   let previous, previousEffort, previousProductive;
   for (const s of slots) {
     const minutes = s.end - s.start;
     const productive = Math.max(0, minutes - overhead);
-    const effort = courses.get(s.subjectId).effort;
+    const customEffort = phase.academicType === "lecture" ? phase.activityEffort?.[s.activity || "study"] : null;
+    const effort = customEffort ?? courses.get(s.subjectId).effort;
     subjects.add(s.subjectId);
     scheduledMinutes += minutes;
     productiveMinutes += productive;
@@ -208,7 +210,7 @@ export function createScheduleEvaluator(input, asOf, options = {}) {
     const { violations, slots } = validate(candidate);
     const ordered = slots.filter(s => courses.has(s.subjectId)).sort(chronological);
     const days = capacity.map((minutes, day) =>
-      dailyMetrics(day, minutes, ordered.filter(s => s.day === day), courses, preferred, planning + rest));
+      dailyMetrics(day, minutes, ordered.filter(s => s.day === day), courses, preferred, planning + rest, phase));
     let useful = 0;
     const rewards = { frequency: 0, spacing: 0, urgency: 0, preference: 0, stability: 0 };
     const subjects = targets.map(c => {

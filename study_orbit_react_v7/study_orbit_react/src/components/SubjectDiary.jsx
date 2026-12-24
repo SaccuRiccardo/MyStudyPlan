@@ -1,3 +1,4 @@
+import { ACTIVITIES } from "../lib/lectures.js";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, BookOpen, CheckCircle2, History, Plus, Save } from "lucide-react";
 import { uid } from "../lib/planner.js";
@@ -35,7 +36,7 @@ function DiaryEntry({ entry, onEdit, disabled }) {
       <div className="diary-entry-heading">
         <div>
           <h3>{displayDate(parseDate(entry.date))}</h3>
-          <p>{sessionTime(entry)} · {entry.phaseName || "No phase"}</p>
+          <p>{entry.activity && ACTIVITIES[entry.activity] + " · "}{sessionTime(entry)} · {entry.phaseName || "No phase"}</p>
         </div>
         <span className={`diary-status ${entry.done ? "is-done" : ""}`}>
           {entry.done ? "Completed" : "In progress"}
@@ -118,6 +119,7 @@ export default function SubjectDiary({
       phaseName: source.phaseName || "",
       date: source.date || dateKey(new Date()),
       slotId: source.slotId || null,
+      activity: source.activity, occurrenceId: source.occurrenceId, taskId: source.taskId,
       start: Number.isFinite(source.start) ? source.start : null,
       end: Number.isFinite(source.end) ? source.end : null,
       work: source.work || "",
@@ -260,6 +262,15 @@ export default function SubjectDiary({
           <label>
             Study date
             <input type="date" required value={draft.date} disabled={metadataLocked || saving} onChange={(event) => update("date", event.target.value)} />
+          </label>
+          <label>Academic activity
+            <select aria-label="Academic activity" disabled={metadataLocked || saving}
+              value={draft.activity || "study"} onChange={event => {
+                setDraft({ ...draft, activity: event.target.value });
+                setDirty(true);
+              }}>
+              {Object.entries(ACTIVITIES).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+            </select>
           </label>
           <label>
             Phase
