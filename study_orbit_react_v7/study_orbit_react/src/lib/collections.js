@@ -114,6 +114,54 @@ function template(availability, from, days) {
   });
   return { ...availability, windows };
 }
+
+// Count complete occurrences up to civil midnight, including overnight
+// sessions only when their end lies inside the interval.
+function scheduledThrough(slots, from, until, subjectId) {
+  const days = daysBetween(from, until) + 1;
+  const first = mondayIndex(parseDate(from));
+  let minutes = 0;
+  for (const slot of slots) {
+    if (slot.subjectId !== subjectId) continue;
+    const offset = (slot.day - first + 7) % 7;
+    const last = days - Math.ceil(slot.end / 1440);
+    if (last >= offset)
+      minutes += (1 + Math.floor((last - offset) / 7)) * (slot.end - slot.start);
+  }
+  return minutes;
+}
+
+// Read-only projection. Use the selected phase's current deadline definitions
+// and replace its saved template with the draft when reviewing edits.
+export function collectionCoverage(phase, phases) {
+  const earlier = phases.filter(p => p.collection?.id === phase.collection.id &&
+    p.id !== phase.id && p.period.until < phase.period.from);
+  const templates = [...earlier, phase];
+  const rows = [];
+  for (const subject of phase.subjects) {
+    const demand = s => JSON.stringify(open(s).filter(d => d.requiredHours)
+      .map(d => [d.id, d.date, d.requiredHours]));
+    const current = demand(subject);
+    const changed = earlier.some(p => {
+      const prior = p.subjects.find(s => s.id === subject.id);
+      return prior && demand(prior) !== current;
+    });
+    let credited = 0;
+    for (const d of open(subject).sort((a, b) => a.date.localeCompare(b.date))) {
+      if (!d.requiredHours || d.date > phase.period.until) continue;
+      const available = templates.reduce((sum, p) => sum + scheduledThrough(
+        p.slots, p.period.from, p.period.until < d.date ? p.period.until : d.date, subject.id,
+      ), 0);
+      const required = d.requiredHours * 60;
+      const onTime = Math.min(required, available - credited);
+      credited += onTime;
+      rows.push({ subjectId: subject.id, name: subject.name, deadline: d.name,
+        date: d.date, changed, onTime, missing: required - onTime });
+    }
+  }
+  return rows;
+}
+
 export function generate(config, rows = propose(config), cache = new Map()) {
   const mandatory = boundaries(config);
   if (rows.length > limit)
@@ -220,7 +268,7 @@ export function generate(config, rows = propose(config), cache = new Map()) {
     const key = JSON.stringify([phase, asOf, weights]);
     let result = cache.get(key);
     if (!result && !allocation.errors.length && phase.totalTarget) {
-      result = optimiseTimetable(phase, { asOf, weights, maxEvaluations: 48 });
+      result = optimiseTimetable(phase, { asOf, weights, recurring: true, maxEvaluations: 48 });
       if (cache.size >= 128) cache.delete(cache.keys().next().value);
       cache.set(key, result);
     }
@@ -242,16 +290,7 @@ export function generate(config, rows = propose(config), cache = new Map()) {
     // statuses and hours in saved data. No diary credit is created here.
     const totals = {};
     for (const s of config.subjects) {
-      let hours = 0;
-      for (const slot of phase.slots.filter((t) => t.subjectId === s.id)) {
-        for (
-          let i = (slot.day - mondayIndex(parseDate(from)) + 7) % 7;
-          i < days;
-          i += 7
-        )
-          if (slot.end <= (days - i) * 1440)
-            hours += (slot.end - slot.start) / 60;
-      }
+      let hours = scheduledThrough(phase.slots, from, until, s.id) / 60;
       totals[s.id] = hours;
       for (const d of open(s).sort((a, b) => a.date.localeCompare(b.date))) {
         if (d.date < from) {

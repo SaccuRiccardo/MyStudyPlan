@@ -181,7 +181,7 @@ function SubjectPriority({ subject, asOf, change }) {
         />
       ))}
       {deadlines.length > 0 && (
-        <p>Hours still needed record remaining work in half-hour steps. Check coverage in your timetable.</p>
+        <p>Enter remaining nominal hours in half-hour steps. Coverage includes planning and breaks. Update remaining work yourself after studying.</p>
       )}
       {overdue && (
         <p className="priority-warning">

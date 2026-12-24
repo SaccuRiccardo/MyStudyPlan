@@ -97,6 +97,7 @@ function description(step) {
 /** @brief Keep an independent availability-first semester draft; unmet goals remain warnings, not save barriers. */
 export default function PhasePlanner({
   initialPhase,
+  phases,
   library = [],
   presets = [],
   initialPreset = null,
@@ -1092,7 +1093,7 @@ export default function PhasePlanner({
                   <strong>{draft.subjects.length}</strong>
                 </div>
               </div>
-              <TemplateDetails phase={assigned} from={fillFrom} />
+              <TemplateDetails phases={phases} phase={assigned} from={fillFrom} />
               <div className="review-columns">
                 <div>
                   <h4>Allocated / requested hours</h4>

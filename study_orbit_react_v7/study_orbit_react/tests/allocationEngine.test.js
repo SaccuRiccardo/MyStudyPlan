@@ -188,3 +188,20 @@ test("zero availability gives zero goals or an explicit error when time is requi
   p.subjects[0].minHours = 0.5;
   assert.match(allocateWeek(p, monday).errors.join(" "), /exceed available study time by 0.5h/);
 });
+
+test("late and prior locks cannot replace remaining deadline hours in weekly goals", () => {
+  const a = subject("A", { deadlines: [deadline(tuesday, 2), deadline(wednesday, 1)] });
+  const p = plan([a, subject("B")], [[1, 0, 360]], [
+    lock("A", 0, 0, 60), lock("A", 2, 0, 120),
+  ]);
+  assert.deepEqual(allocateWeek(p, tuesday, { weights: { A: 1, B: 100 } }).targetHours, { A: 5, B: 1 });
+  a.maxHours = 4;
+  assert.match(allocateWeek(p, tuesday).errors.join(" "), /maximum/);
+});
+
+test("explicit tier weights cannot bypass exam or study status eligibility", () => {
+  const p = plan([subject("A", { examDate: monday }), subject("B", { studyStatus: "paused" }),
+    subject("C")], [[0, 0, 180]]);
+  assert.deepEqual(allocateWeek(p, monday, { weights: { A: 100, B: 200, C: 1 } }).targetHours,
+    { A: 0, B: 0, C: 3 });
+});

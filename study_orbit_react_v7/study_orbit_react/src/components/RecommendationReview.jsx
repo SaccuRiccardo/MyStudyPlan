@@ -7,7 +7,7 @@ function read(key) {
   try { return JSON.parse(localStorage.getItem(key)); } catch { return null; }
 }
 
-export default function RecommendationReview({ phase, day, blocks, journal, onDraft }) {
+export default function RecommendationReview({ phases, phase, day, blocks, journal, onDraft }) {
   const key = "study-orbit:recommendation:v1:" + phase.id;
   const [revision, refresh] = useState(0);
   const [preview, setPreview] = useState(null);
@@ -50,6 +50,7 @@ export default function RecommendationReview({ phase, day, blocks, journal, onDr
       <p>{({ dismissed: "Recommendation dismissed.", rejected: "Recommendation rejected.", accepted: "Suggested hours accepted into a draft.", unchanged: "No meaningful allocation change." })[status]}</p>
       <button className="secondary-button" onClick={() => { setRequested(report.id); refresh(n => n + 1); setDecision(null); }}>Recalculate recommendations</button>
     </> : <>
+      {phase.period && <p>Weekly suggestions use this phase alone and today’s date. For deadline coverage across phases, see Weekly time and workload.</p>}
       <ul>{report.reasons.map((r,i) => <li key={i}>{r.message}</li>)}</ul>
       <table><thead><tr><th>Subject</th><th>Priority (previous → now)</th><th>Weekly hours (current → proposed)</th></tr></thead>
       <tbody>{report.comparisons.map(r => <tr key={r.subjectId}><th>{r.name}</th>
@@ -65,7 +66,7 @@ export default function RecommendationReview({ phase, day, blocks, journal, onDr
         invalid: "Check locked sessions and availability before filling.",
         "budget-exhausted": "Search limit reached. A better arrangement may be possible.",
       })[candidate.status] || "Some requirements could not be covered."}</p>
-      <StudyTime phase={phase} result={candidate.evaluation} from={day} />
+      <StudyTime phases={phases} phase={{ ...phase, slots: candidate.slots }} result={candidate.evaluation} from={day} />
       {candidate.evaluation.violations.map((v,i) => <p key={i}>{v.code}</p>)}
       {["Remove","Add"].map((label,i) => { const [from,to] = i ? [candidate.slots,phase.slots] : [phase.slots,candidate.slots];
         const diff = from.filter(s => !to.some(t => t.id === s.id));

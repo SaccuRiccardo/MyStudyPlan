@@ -26,7 +26,7 @@ export default function AllocationCard({ phase, completed = {}, weekStart }) {
           ? `Week of ${parseDate(weekStart).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}. `
           : ""}
         Mark a block complete in the daily schedule to grow your progress. Hours
-        reflect marked sessions.
+        count the full scheduled duration of marked sessions, including allowances.
       </p>
       <div
         className={`allocation-summary ${progress.complete ? "is-complete" : ""}`}

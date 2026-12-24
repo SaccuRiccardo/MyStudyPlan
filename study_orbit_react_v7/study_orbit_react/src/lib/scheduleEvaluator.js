@@ -190,6 +190,11 @@ export function createScheduleEvaluator(input, asOf, options = {}) {
     if (!Number.isFinite(weight) || weight < 0) throw new RangeError(`Invalid preference weight: ${name}`);
     weights[name] = weight;
   }
+  // Finite individual preferences can still overflow when added. Rescale
+  // only at the numeric extremes, preserving relative influence and saved values.
+  const largest = Math.max(...Object.values(weights));
+  if (largest && (largest < 1e-200 || !Number.isFinite(sum(Object.values(weights)))))
+    for (const name in weights) weights[name] /= largest;
   const courses = new Map(phase.subjects.map(s =>
     [s.id, courseData(phase, s, asOf, monday, firstDay, horizon, capacity, options)]));
   const targets = [...courses.values()];

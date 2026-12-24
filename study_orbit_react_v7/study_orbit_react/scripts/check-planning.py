@@ -136,5 +136,26 @@ with tempfile.TemporaryDirectory() as root, ExitStack() as cleanup:
     page.locator(".backup-entry button").first.click()
     page.locator(".backup-dialog").wait_for(state="hidden")
     assert "Spring" in selected.inner_text()
+    # Discard an edited duplicate. Neither the accepted plan nor its preferences change.
+    api = "http://127.0.0.1:8766/api/state"
+    state = page.request.get(api).json()
+    page.get_by_title("Duplicate phase").click()
+    fill("Phase name", "Discard this copy")
+    page.once("dialog", lambda dialog: dialog.accept())
+    click("Close planner")
+    planner.wait_for(state="hidden")
+    assert page.request.get(api).json()["phases"] == state["phases"]
+
+    # Simulate a saved manual edit in the isolated API, retaining stale preview totals.
+    group = [p for p in state["phases"] if p.get("collection")]
+    assert len(group) >= 2
+    group[0]["slots"] = []
+    state["phase"] = group[1]["id"]
+    assert page.request.put(api, data=state).ok
+    page.reload()
+    page.get_by_text("Weekly time and workload ·", exact=False).click()
+    page.get_by_text("Daily workload and deadlines", exact=False).click()
+    page.get_by_text("Quiz · 2026-12-27 · 0 min on time · 120 min short", exact=False).wait_for()
+    fits()
     assert not errors, errors
     print("Planning, recommendations, collections, persistence and restore passed.")

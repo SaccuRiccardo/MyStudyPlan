@@ -759,7 +759,7 @@ export default function App() {
                   </div>
                 ) : (
                   <>
-                    {activePhase.availability && <RecommendationReview key={activePhase.id} phase={activePhase} day={todayKey}
+                    {activePhase.availability && <RecommendationReview phases={data.phases} key={activePhase.id} phase={activePhase} day={todayKey}
                       blocks={data.blocks} journal={data.journal} onDraft={phase => setWizard({
                         mode: "recommendation", phase, key: uid(), original: JSON.stringify(activePhase), day: todayKey
                       })} />}
@@ -781,7 +781,7 @@ export default function App() {
                     </div>
                     {activePhase.availability && <details className="planning-details">
                       <summary>Weekly time and workload · week of {allocationWeek}</summary>
-                      <TemplateDetails phase={phaseForWeek(activePhase, parseDate(allocationWeek))} from={allocationWeek} />
+                      <TemplateDetails weekOnly phases={data.phases} phase={activePhase} from={allocationWeek} />
                     </details>}
                     <WeekCalendar phase={activePhase} selectedDate={selectedDate} onSelectDate={selectDate} onOpenSession={openDiary} />
                     <div className="content-grid">
@@ -830,6 +830,7 @@ export default function App() {
         <PhasePlanner
           key={wizard.key}
           mode={wizard.mode}
+          phases={data.phases}
           initialPhase={wizard.phase}
           library={data.subjects}
           presets={data.presets}

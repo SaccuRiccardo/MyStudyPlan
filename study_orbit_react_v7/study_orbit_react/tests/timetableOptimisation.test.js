@@ -173,3 +173,13 @@ test("the existing half-hour entry point still adds requests to preserved sessio
   assert.deepEqual(slots[0], lock);
   assert.equal(slots.reduce((n, s) => n + s.end - s.start, 0), 150);
 });
+
+test("many isolated sub-half-hour windows cannot be pooled into a new session", () => {
+  const ranges = Array.from({ length: 140 }, (_, i) =>
+    [Math.floor(i / 20), (i % 20) * 60, (i % 20) * 60 + 29]);
+  const result = optimiseTimetable(phase({ a: 10 }, ranges), { asOf });
+  assert.equal(result.status, "infeasible");
+  assert.equal(result.evaluation.unallocatedMinutes, 600);
+  assert.equal(result.evaluation.productiveMinutes, 0);
+  assert.deepEqual(result.slots, []);
+});

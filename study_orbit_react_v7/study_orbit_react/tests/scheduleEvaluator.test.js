@@ -379,3 +379,12 @@ test("a generated session respects exam cutoffs and an existing past lock cannot
   assert.ok(evaluate([past, { ...slot(3), generated: true }]).violations.some(
     v => v.code === "ineligibleSubject"));
 });
+
+test("uniform finite weights retain their relative influence at numeric extremes", () => {
+  const evaluate = weight => createScheduleEvaluator(phase({ a: 6 }), monday, {
+    preferenceWeights: Object.fromEntries(Object.keys(DEFAULT_PREFERENCE_WEIGHTS).map(k => [k, weight])),
+  })([slot(0), slot(3)]).quality;
+  assert.equal(evaluate(Number.MAX_VALUE), evaluate(1));
+  assert.equal(evaluate(Number.MIN_VALUE), evaluate(1));
+  assert.equal(evaluate(0), 0);
+});

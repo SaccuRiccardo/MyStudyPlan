@@ -5,6 +5,7 @@ import {
   propose,
   addDays,
   approveCollection,
+  collectionCoverage,
 } from "../src/lib/collections.js";
 import { normalizeState } from "../src/lib/planner.js";
 import { getSchedulePosition, parseDate } from "../src/lib/time.js";
@@ -204,4 +205,48 @@ test("overlapping deadline demand never counts one session twice or marks an exa
   assert.ok(before.period.warnings.some((w) => w.includes("Paper: 3h short")));
   assert.equal(after.slots.length, 0);
   assert.equal(after.subjects[0].studyStatus, undefined);
+});
+
+test("Sunday overnight study survives a weekly grid boundary but ends at the phase boundary", () => {
+  const c = config(2);
+  c.availability = { ...availability, windows: [{ id: "night", day: 6, start: 1380, end: 1500, kind: "study" }] };
+  const [p] = generate(c);
+  assert.equal(p.slots.reduce((sum, s) => sum + s.end - s.start, 0), 120);
+  c.end = date(6);
+  assert.equal(generate(c)[0].totalTarget, 1);
+});
+
+test("live coverage follows earlier edits, not stored totals, and credits each minute once", () => {
+  const c = config(2);
+  c.subjects = [{ ...subject("Math"), deadlines: [
+    due(6, 12), { ...due(13, 16), id: "paper", name: "Paper" },
+  ] }];
+  const state = { phases: [] };
+  approveCollection(state, c.name, generate(c), "spring");
+  const [a, b] = state.phases;
+  const coverage = () => collectionCoverage(b, state.phases);
+  assert.deepEqual(coverage().map(d => d.missing), [0, 0]);
+  a.slots = [];
+  const snapshot = structuredClone(state);
+  assert.deepEqual(coverage().map(d => d.missing), [720, 120]);
+  assert.deepEqual(collectionCoverage({ ...b, slots: [] }, state.phases).map(d => d.onTime), [0, 0]);
+  assert.deepEqual(state, snapshot);
+  b.subjects[0].deadlines[0].status = "completed";
+  assert.equal(coverage().length, 1);
+  assert.equal(coverage()[0].changed, true);
+  b.subjects[0].deadlines.pop();
+  assert.deepEqual(coverage(), []);
+});
+
+test("year boundary and overnight credits use complete civil days", () => {
+  const phase = {
+    id: "p", collection: { id: "winter" },
+    period: { from: "2026-12-31", until: "2027-01-02" },
+    subjects: [{ ...subject("Math"), deadlines: [
+      { ...due(0, 1), date: "2026-12-31" },
+      { ...due(0, 2), date: "2027-01-01", id: "paper" },
+    ] }],
+    slots: [{ day: 3, start: 1380, end: 1500, subjectId: "Math" }],
+  };
+  assert.deepEqual(collectionCoverage(phase, [phase]).map(d => d.onTime), [0, 120]);
 });

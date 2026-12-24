@@ -152,15 +152,15 @@ export function allocateWeek(phase, asOf, { weights } = {}) {
     errors.push("Locked or protected sessions overlap. Check Timetable.");
   if (errors.length) return { targetHours: null, totalTarget: null, capacity, errors };
 
-  const base = monday(asOf);
   const rows = phase.subjects.map((subject) => {
     const { id, name, minHours = 0, maxHours } = subject;
     const limits = weeklyLimitErrors(subject);
     errors.push(...limits);
-    const fixed = validLocks ? unitsNeeded(minutesOf(locks, id)) : 0;
-    const requiredHours = [...weeklyDeadlines(subject, base).values()]
-      .reduce((total, hours) => total + hours, 0);
-    const min = Math.max(fixed, minHours * 2, requiredHours * 2);
+    // Only future locks ending by each cutoff can satisfy that prefix.
+    // The largest residual covers all earlier prefixes without adding them twice.
+    const extra = requiredBy(phase, subject, asOf).reduce((needed, due) =>
+      Math.max(needed, due.hours * 60 - Math.round(due.lockedHours * 60)), 0);
+    const min = Math.max(unitsNeeded(minutesOf(locks, id) + extra), minHours * 2);
     const max = maxHours == null ? capacityUnits : maxHours * 2;
     const manual = phase.manualTargets?.[id] === true;
     const target = phase.targetHours?.[id];
@@ -172,7 +172,8 @@ export function allocateWeek(phase, asOf, { weights } = {}) {
     else if (manual && !limits.length && (target * 2 < min || (maxHours != null && target * 2 > max)))
       errors.push(`${name}: the manual goal conflicts with locked time, required work or weekly limits.`);
 
-    const score = weights?.[id] ?? priorityOf(subject, asOf).score;
+    const priority = priorityOf(subject, asOf);
+    const score = priority.eligible ? weights?.[id] ?? priority.score : 0;
     const weight = Number.isFinite(score) ? Math.max(0, score) : 0;
     return { id, weight, units: manual ? target * 2 : min, max: manual ? target * 2 : max };
   });

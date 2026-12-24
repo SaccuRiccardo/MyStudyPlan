@@ -104,8 +104,7 @@ export default function Collections({ data, active, dirty, onApprove }) {
     <details className="panel collections">
       <summary>Plan a phase collection</summary>
       <p>
-        Start from your subjects and weekly preferences. Existing phases and
-        study records stay unchanged.
+        Start from your subjects and weekly preferences. Existing sessions and locks stay in their original phase. Block any recurring commitments in availability before generating.
       </p>
       {busy && <p role="status">Building phase timetables…</p>}
       <div inert={busy}>

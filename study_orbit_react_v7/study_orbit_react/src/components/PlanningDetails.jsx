@@ -1,6 +1,7 @@
+import { collectionCoverage } from "../lib/collections.js";
 import { useState } from "react";
 import { createScheduleEvaluator, DEFAULT_PREFERENCE_WEIGHTS } from "../lib/scheduleEvaluator.js";
-import { DAYS, HANDOFF_MINUTES, formatHours } from "../lib/time.js";
+import { DAYS, HANDOFF_MINUTES, formatHours, phaseForWeek, parseDate } from "../lib/time.js";
 import "./planningDetails.css";
 
 const labels = {
@@ -67,26 +68,30 @@ export function Preferences({ value, update, children }) {
   </details>;
 }
 
-export function TemplateDetails({ phase, from }) {
+export function TemplateDetails({ phase, from, phases, weekOnly }) {
   if (!from) return null;
   try {
-    const result = createScheduleEvaluator(phase, from, { recurring: true })(phase.slots);
-    return <StudyTime phase={phase} result={result} from={from} />;
+    const template = weekOnly ? phaseForWeek(phase, parseDate(from)) : phase;
+    const result = createScheduleEvaluator(template, from, { recurring: true })(template.slots);
+    return <StudyTime phase={phase} result={result} from={from} phases={phases} partial={template.slots.length !== phase.slots.length} />;
   } catch (error) {
     return <p role="alert">Cannot calculate weekly estimates. {error.message}</p>;
   }
 }
 
-export function StudyTime({ phase, result, from }) {
+export function StudyTime({ phase, result, from, phases, partial }) {
   const deadlines = result.subjects.flatMap(s => s.deadlines.map(d => ({
     ...d, id: s.subjectId, name: phase.subjects.find(x => x.id === s.subjectId)?.name,
   })));
   // A collection may credit earlier phases toward the same deadline.
   // Its generator tracks those credits separately from weekly evaluation.
   const collection = phase.period;
+  const coverage = phase.collection && phases && collectionCoverage(phase, phases);
   return <section className="planning-details">
     <strong>{result.scheduledMinutes} min scheduled (nominal) · {result.productiveMinutes} min estimated productive study</strong>
+    {partial && <p>This week includes only part of the phase. The comparison below uses the full template goals.</p>}
     <p>{formatHours(result.targetMinutes / 60)}h requested · {formatHours(result.scheduledMinutes / 60)}h allocated · {result.overheadMinutes} min for planning and breaks combined · {result.unallocatedMinutes} min of goals unallocated</p>
+    <p>Goals and deadlines use nominal scheduled minutes. Planning and breaks reduce estimated focus time inside each block. Scheduling creates no completion record.</p>
     <details>
       <summary>Daily workload and deadlines · {collection ? collection.from + " – " + collection.until : from}</summary>
       <p>Weekly template in minutes. Workload adds up estimated productive minutes multiplied by each subject’s effort rating. These estimates do not measure actual productivity.</p>
@@ -98,10 +103,18 @@ export function StudyTime({ phase, result, from }) {
         </table>
       </div>
       {collection ? <>
-        <p>Collection deadline estimates include work in earlier phases. These warnings reflect the original preview, before any later timetable edits.</p>
+        {coverage && <>
+          <p>Recalculated through {collection.until} using this phase’s open deadlines, its full timetable and earlier saved phases. Changes to deadline definitions are local to each phase.</p>
+          {coverage.some(d => d.changed) && <p className="priority-warning">Earlier phases have different deadline requirements. Check whether their scheduled hours still apply before relying on these estimates.</p>}
+          {coverage.length === 0 && <p>No open work due through this phase.</p>}
+          {coverage.map((d, i) => <p key={i} className={d.missing ? "priority-warning" : undefined}>
+            {d.name} · {d.deadline} · {d.date} · {d.onTime} min on time · {d.missing ? d.missing + " min short" : "Covered"}
+          </p>)}
+        </>}
+        <p>{coverage ? "Original preview only · warnings may be stale after edits." : "Collection estimates include earlier phases."}</p>
         {collection.warnings?.length
           ? collection.warnings.map((warning, index) => <p key={index}>{warning}</p>)
-          : <p>No shortfalls reported at generation.</p>}
+          : !coverage && <p>No shortfalls reported at generation.</p>}
       </> : <>
       <p>Deadline coverage counts scheduled time from {from} through each due date in this week, including cumulative requirements.</p>
       {!deadlines.length && <p>No open deadlines with required hours due by week’s end.</p>}
