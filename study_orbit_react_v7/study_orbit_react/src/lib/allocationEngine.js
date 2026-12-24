@@ -1,3 +1,4 @@
+import { explainViolations } from "./timetableDiagnostics.js";
 import { datedPlanningInput } from "./datedSchedule.js";
 import { studyWindows, validWindow } from "./availability.js";
 import { halfHourUnits } from "./halfHours.js";
@@ -101,7 +102,7 @@ export function weeklyLimitErrors(subject) {
   if (!validHours(minHours) || (maxHours != null && !validHours(maxHours)))
     errors.push(`${name}: enter nonnegative weekly limits in whole or half hours.`);
   else if (maxHours != null && maxHours < minHours)
-    errors.push(`${name}: the weekly minimum exceeds the maximum.`);
+    errors.push(`${name}: the weekly minimum exceeds the maximum (${minHours}h vs ${maxHours}h). Lower Min or raise Max.`);
   return errors;
 }
 
@@ -153,14 +154,17 @@ export function allocateWeek(phase, asOf, { weights, academicCalendar } = {}) {
     Number.isFinite(slot.start) && Number.isFinite(slot.end) &&
     slot.start >= 0 && slot.end <= 2880 && slot.end > slot.start && slot.end - slot.start <= 720,
   );
-  if (dated?.conflicts.some(({ slot }) => slot.academic) || locks.some((slot) => slot.calendarConflict))
-    errors.push("Resolve the locked calendar conflicts before allocating this dated week.");
+  const conflicts = (dated?.conflicts || []).filter(({ slot }) => slot.academic)
+    .map(({ slot }) => ({ code: "academicConflict", id: slot.id }));
   if (!validLocks)
     errors.push("Check the subjects and times of locked or protected sessions.");
-  else if (locks.some((slot, index) =>
-    locks.slice(index + 1).some((other) => slotsOverlap(slot, other)),
-  ))
-    errors.push("Locked or protected sessions overlap. Check Timetable.");
+  else locks.forEach((slot, index) => {
+    if (slot.calendarConflict)
+      conflicts.push({ code: "lockedCalendarConflict", id: slot.id, index });
+    for (let otherIndex = 0; otherIndex < index; otherIndex++)
+      if (slotsOverlap(slot, locks[otherIndex])) conflicts.push({ code: "overlap", index, otherIndex });
+  });
+  if (conflicts.length) errors.push(...explainViolations(phase, locks, conflicts));
   if (errors.length) return { targetHours: null, totalTarget: null, capacity, errors };
 
   const rows = phase.subjects.map((subject) => {
@@ -178,11 +182,11 @@ export function allocateWeek(phase, asOf, { weights, academicCalendar } = {}) {
       : phase.targetHours?.[id];
 
     if (!limits.length && maxHours != null && min > max)
-      errors.push(`${name}: locked time, required work or the weekly minimum exceeds the weekly maximum.`);
+      errors.push(`${name}: locked time, required work or the weekly minimum exceeds the weekly maximum. At least ${min / 2}h needed, Max is ${maxHours}h. Check ${minutesOf(locks, id)} locked min, ${extra} additional deadline min and Min of ${minHours}h.`);
     if (manual && !validHours(target))
       errors.push(`${name}: enter a manual goal in nonnegative whole or half hours.`);
     else if (manual && !limits.length && (target * 2 < min || (maxHours != null && target * 2 > max)))
-      errors.push(`${name}: the manual goal conflicts with locked time, required work or weekly limits.`);
+      errors.push(`${name}: the manual goal conflicts with weekly limits or required work. Goal ${target}h, required minimum ${min / 2}h${maxHours == null ? "" : ", maximum " + maxHours + "h"}. Edit the goal or clear Keep goal and suggest hours again.`);
 
     const priority = priorityOf(subject, asOf);
     const score = priority.eligible ? weights?.[id] ?? priority.score : 0;
@@ -194,7 +198,7 @@ export function allocateWeek(phase, asOf, { weights, academicCalendar } = {}) {
   const budget = dated && !(phase.academicType === "lecture" && !dated.normalGoal) ? Math.min(capacityUnits, Math.max(requiredUnits, Math.floor(dated.adjustedGoal * 2))) : capacityUnits;
   let remaining = budget - requiredUnits;
   if (remaining < 0)
-    errors.push(`Locked time, required work, weekly minimums and manual goals exceed available study time by ${formatHours(-remaining / 2)}h.`);
+    errors.push(`Locked time, required work, weekly minimums and manual goals exceed available study time by ${formatHours(-remaining / 2)}h. ${requiredUnits / 2}h committed against ${budget / 2}h available. Add study time or review these commitments: ${rows.filter(r => r.units > 0).map(r => phase.subjects.find(s => s.id === r.id).name + " " + r.units / 2 + "h").join(", ")}.`);
   if (errors.length) return { targetHours: null, totalTarget: null, capacity, errors };
 
   // Give each eligible subject a first half hour when possible. With fewer

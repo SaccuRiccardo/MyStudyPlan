@@ -140,7 +140,7 @@ export function stopReason(day, policy) {
 // study effort for a conservative envelope, preserving manual reservations.
 // Cell boundaries use the existing half-hour grid. This affects the preview
 // week only, never the saved weekly availability or an independent phase.
-export function learningFillWindows(phase, schedule, dates) {
+export function learningFillWindows(phase, schedule, dates, diagnostics) {
   const policy = learningSettings(phase);
   const from = dateKey(dates[0]);
   const days = capacityDays(phase, schedule, { from, until: dateKey(dates.at(-1)), asOf: from,
@@ -151,6 +151,7 @@ export function learningFillWindows(phase, schedule, dates) {
     const result = [];
     let left = Math.min(policy.studyMinutes - day.study, policy.totalMinutes - day.total,
       (policy.effortLimit - day.effort) / effort);
+    const budget = Math.max(0, Math.floor(left));
     let next = 0;
     for (const window of day.windows) {
       let start = Math.max(next, Math.ceil(window.start));
@@ -166,6 +167,18 @@ export function learningFillWindows(phase, schedule, dates) {
           start = Math.max(next, end);
         } else start += 30;
       }
+    }
+    if (diagnostics) {
+      const remaining = day.windows.reduce((sum, w) => sum + w.end - w.start, 0);
+      const usable = result.reduce((sum, w) => sum + w.end - w.start, 0);
+      const limits = [];
+      if (remaining > budget) {
+        if (policy.studyMinutes - day.study <= budget) limits.push("daily study limit");
+        if (policy.totalMinutes - day.total <= budget) limits.push("total academic limit");
+        if (Math.floor((policy.effortLimit - day.effort) / effort) <= budget) limits.push("effort limit");
+      }
+      diagnostics.push({ date: day.date, remaining, usable, budget, limits,
+        recovery: policy.recovery, unavailable: day.unavailable });
     }
     return result;
   });

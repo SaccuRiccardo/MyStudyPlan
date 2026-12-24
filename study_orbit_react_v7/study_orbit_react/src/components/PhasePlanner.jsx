@@ -1,3 +1,4 @@
+import { dailyRestrictions, remainingWork } from "../lib/timetableDiagnostics.js";
 import { lectureWeek, weekDates } from "../lib/lectureWeek.js";
 import LecturePlanner from "./LecturePlanner.jsx";
 import { AcademicTotals } from "./LectureOverview.jsx";
@@ -181,8 +182,21 @@ export default function PhasePlanner({
   const [error, setError] = useState("");
   const [suggestedHours, setSuggestedHours] = useState(() =>
     mode === "recommendation" ? draft.targetHours : {});
-  const [fillNotice, setFillNotice] = useState("");
   const [filling, setFilling] = useState(false);
+  const [diagnosis, setDiagnosis] = useState(null);
+  const diagnosisRef = useRef(null);
+  function explain(title, messages, destinations) {
+    setError("");
+    setFillNotice("");
+    setDiagnosis({ title, messages, destinations });
+  }
+  useEffect(() => {
+    if (diagnosis && !filling) {
+      diagnosisRef.current?.focus({ preventScroll: true });
+      diagnosisRef.current?.scrollIntoView({ block: "nearest" });
+    }
+  }, [diagnosis, filling]);
+  const [fillNotice, setFillNotice] = useState("");
   const asOf = dateKey(new Date());
   const [classOptions, setClassOptions] = useState({ weekly: true });
   const [weekDate, setWeekDate] = useState(() => {
@@ -197,6 +211,7 @@ export default function PhasePlanner({
     : priorityLabel(subject.tier);
   /** @brief Apply an isolated edit to the current planner draft. */
   const update = (fn) => {
+    setDiagnosis(null);
     setAcceptedCalendarConflict(false);
     setFillNotice("");
     setDraft((current) => {
@@ -347,11 +362,12 @@ export default function PhasePlanner({
       name: draft.name || "Draft",
       slots: preserved,
     });
-    if (errors.length) return setError(errors[0]);
+    if (errors.length) return explain("Fix these conflicts before filling", errors, [3, -1, 0]);
     if (lectureError(draft)) return setError(lectureError(draft));
     if (!fillFrom) return setError("Choose a start date for Fill in Study needs.");
-    const limitError = draft.subjects.flatMap(weeklyLimitErrors)[0];
-    if (limitError) return setError(limitError);
+    const limits = draft.subjects.flatMap(weeklyLimitErrors);
+    if (limits.length) return explain("Check weekly limits", limits, [2]);
+    setDiagnosis(null);
     setAcceptedCalendarConflict(false);
     setFilling(true);
     setError("");
@@ -366,24 +382,32 @@ export default function PhasePlanner({
       });
       const { status, evaluation, reason } = report;
       if (!evaluation.valid)
-        return setError("Fill kept your draft unchanged. Check that manual and locked sessions fit the selected dates and availability.");
+        return explain("Fill stopped · your draft is unchanged", report.diagnostics, [3, -1, "classes", 2]);
       const outcome = {
         complete: "All weekly goals and requirements covered.",
         infeasible: reason,
         "budget-exhausted": "Search limit reached. A complete timetable may still be possible.",
         "not-found": "No complete timetable found. A different arrangement may work.",
       }[status];
+      if (status !== "complete") {
+        explain("Partial timetable · " + fillFrom, [
+          outcome, ...remainingWork(next, evaluation),
+          ...dailyRestrictions(report.dailyLimits),
+          ...(reason ? [] : ["Try adding an earlier study window, moving a preserved session or adjusting a goal. Then run Fill timetable again."]),
+          ...(lecture ? ["Review daily limits and breaks in Classes → Learning tasks, recordings and workload settings → Workload, practice and timing."] : []),
+        ], [2, -1, 1, "classes", 3]);
+      }
       setDraft(copyAvailabilityRows(next));
       setStep(3);
       setVisited((value) => Math.max(steps.indexOf(3), value));
       setFillNotice(
         [
           `Scheduled ${formatHours(scheduledHours(next))}h from ${fillFrom}. Kept ${preserved.length} manual or locked session${preserved.length === 1 ? "" : "s"}.`,
-          outcome,
+          status === "complete" && outcome,
           `${evaluation.unallocatedMinutes} min unallocated.`,
           evaluation.excessMinutes ? `${evaluation.excessMinutes} min above goals.` : "",
           `Estimated focus time is ${formatHours(evaluation.productiveMinutes / 60)}h after planning and breaks.`,
-          ...boundsErrors(next, fillFrom, academicCalendar),
+          ...(status === "complete" ? boundsErrors(next, fillFrom, academicCalendar) : []),
         ].filter(Boolean).join(" "),
       );
     } catch (error) {
@@ -407,8 +431,8 @@ export default function PhasePlanner({
     if (step === 0 && !draft.subjects.length)
       return setError("Add at least one subject.");
     if (step === 2 || step === 4) {
-      const issue = draft.subjects.flatMap(weeklyLimitErrors)[0];
-      if (issue) return setError(issue);
+      const limits = draft.subjects.flatMap(weeklyLimitErrors);
+      if (limits.length) return explain("Check weekly limits", limits, [2]);
     }
     if (step === 2) {
       if (
@@ -425,7 +449,7 @@ export default function PhasePlanner({
       const errors = flexibleErrors(saved);
       if ((lockedCalendarConflicts.length || studyChanges.length) && !acceptedCalendarConflict)
         return setError("Review the dated study changes and calendar conflicts before saving.");
-      if (errors.length) return setError(errors[0]);
+      if (errors.length) return explain("Fix these issues before saving", errors, [3, -1, 2, 0]);
       onSave({ ...saved, totalTarget: targetSum(saved) });
       return;
     }
@@ -521,6 +545,24 @@ export default function PhasePlanner({
             <h3 tabIndex={-1} ref={stepTitle}>{title(step, lecture)}</h3>
             <p>{description(step, lecture)}</p>
           </div>
+          {diagnosis && !choosing && <section className="constraint-help" tabIndex={-1} ref={diagnosisRef} role="alert">
+            <h4>{diagnosis.title}</h4>
+            <ul>{diagnosis.messages.map((message, index) => <li key={index}>{message}</li>)}</ul>
+            <div className="edit-buttons">
+              {diagnosis.destinations.filter(id => steps.includes(id)).map(id =>
+                <button key={id} type="button" onClick={() => {
+                  setStep(id);
+                  setVisited(value => Math.max(value, steps.indexOf(id)));
+                  setDiagnosis(null);
+                  requestAnimationFrame(() => {
+                    const content = stepTitle.current?.closest(".planner-content");
+                    const target = content?.querySelector(id === 2 ? ".weekly-goal-row input" :
+                      id === 3 ? ".slot-editor select" : id === -1 ? ".availability-calendar-scroll" : "h3");
+                    target?.focus();
+                  });
+                }}>Edit {stepName(id)}</button>)}
+            </div>
+          </section>}
           {choosing && <div className="period-options">
             <button type="button" onClick={() => choosePeriod("lecture")}>
               <GraduationCap size={30} />
@@ -557,6 +599,7 @@ export default function PhasePlanner({
                             useAvailability(current, selected),
                           ),
                         );
+                        setDiagnosis(null);
                         setPresetNotice("Preset copied into this phase.");
                       }
                     }}
@@ -864,7 +907,8 @@ export default function PhasePlanner({
                     if (issue) return setError(issue);
                     const suggested = suggestForAvailability(draft, isLecture(draft) ? fillFrom || asOf : asOf, academicCalendar);
                     if (suggested.allocationErrors?.length)
-                      return setError(suggested.allocationErrors.join(" "));
+                      return explain("Hours could not be suggested", suggested.allocationErrors, [2, -1, 1, 3, "classes"]);
+                    setDiagnosis(null);
                     setFillNotice("");
                     setDraft(suggested);
                     setSuggestedHours(Object.fromEntries(Object.entries(suggested.targetHours)
@@ -961,6 +1005,7 @@ export default function PhasePlanner({
                 <p>Choose Monday for a full weekly template or a later date for the remaining days. This date applies only to this draft.</p>
                 <label>Fill from
                   <input type="date" value={fillFrom} onChange={(e) => {
+                    setDiagnosis(null);
                     setFillFrom(e.target.value);
                     setFillNotice("");
                   }} />
@@ -1004,7 +1049,7 @@ export default function PhasePlanner({
                 and uses the preferences in Study needs.
               </p>
               {fillNotice && (
-                <p className="form-success" role="status">
+                <p className={diagnosis ? "draft-note" : "form-success"} role="status">
                   {fillNotice}
                 </p>
               )}

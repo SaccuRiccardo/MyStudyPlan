@@ -205,3 +205,9 @@ test("explicit tier weights cannot bypass exam or study status eligibility", () 
   assert.deepEqual(allocateWeek(p, monday, { weights: { A: 100, B: 200, C: 1 } }).targetHours,
     { A: 0, B: 0, C: 3 });
 });
+
+test("allocation explains conflicting locks and names both affected courses", () => {
+  const p = plan([subject("Math"), subject("Physics")], [[0, 480, 720]],
+    [lock("Math", 0, 480, 570), lock("Physics", 0, 540, 600)]);
+  assert.match(allocateWeek(p, monday).errors[0], /Physics.*09:00–10:00 overlaps Math.*08:00–09:30/);
+});

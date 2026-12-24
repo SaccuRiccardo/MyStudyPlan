@@ -183,3 +183,21 @@ test("many isolated sub-half-hour windows cannot be pooled into a new session", 
   assert.equal(result.evaluation.productiveMinutes, 0);
   assert.deepEqual(result.slots, []);
 });
+
+test("failed fill identifies the preserved session and the available alternative", () => {
+  const p = phase({ Algebra: 2 }, [[0, 540, 600]], [
+    { id: "old", day: 0, start: 540, end: 600, generated: true, subjectId: "Algebra" },
+    { id: "manual", day: 0, start: 600, end: 660, subjectId: "Algebra" },
+  ]);
+  const result = optimiseTimetable(p, { asOf });
+  assert.equal(result.status, "invalid");
+  assert.match(result.diagnostics[0], /Algebra.*Monday.*10:00–11:00.*09:00–10:00/);
+  assert.deepEqual(result.slots, p.slots);
+});
+
+test("infeasible fill quantifies capacity and maximum conflicts", () => {
+  const p = phase({ Algebra: 3 }, [[0, 540, 615]]);
+  assert.match(optimiseTimetable(p, { asOf }).reason, /180 more min.*60 min fit.*120 min/);
+  p.subjects[0].maxHours = 2;
+  assert.match(optimiseTimetable(p, { asOf }).reason, /Algebra.*180 min.*maximum is 120 min/);
+});

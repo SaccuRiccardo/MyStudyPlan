@@ -855,3 +855,12 @@ body:has(.dialog-backdrop) { overflow: hidden; }
   .period-options { grid-template-columns: 1fr; gap: 10px; }
   .period-options button { gap: 8px; }
 }
+
+.constraint-help {
+  margin-block: 14px; padding: 14px 18px; border-radius: 12px;
+  background: var(--card-muted); border-inline-start: 4px solid #c47724;
+  font-size: 14px; line-height: 1.5; overflow-wrap: anywhere;
+}
+.constraint-help ul { padding-inline-start: 18px; margin-block: 8px; }
+.constraint-help li + li { margin-top: 6px; }
+.constraint-help .edit-buttons { margin-bottom: 0; }

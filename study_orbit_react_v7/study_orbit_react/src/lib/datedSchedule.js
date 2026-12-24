@@ -309,7 +309,7 @@ export function weekWorkload(phase, calendar, date, { blocks = {}, journal = {},
 
 /** Prepare an ephemeral Monday-based input for the existing planning engines.
  * Civil windows are already resolved; no dated input is saved as a template. */
-export function datedPlanningInput(phase, calendar, asOf) {
+export function datedPlanningInput(phase, calendar, asOf, diagnostics) {
   if (phase.datedWorkload || (!calendar && !isLecture(phase))) return phase;
   const monday = mondayFor(parseDate(asOf));
   const schedule = createDatedSchedule(phase, calendar);
@@ -343,7 +343,7 @@ export function datedPlanningInput(phase, calendar, asOf) {
       Math.max(0, Math.floor((subject.maxHours * 60 - minutes) / 30) / 2);
     return { ...subject, minHours, maxHours };
   }) : phase.subjects;
-  const limited = limits && learningFillWindows(phase, schedule, dates);
+  const limited = limits && learningFillWindows(phase, schedule, dates, diagnostics);
   const windows = dates.flatMap((date, day) => {
     const { optional, usable } = schedule.day(date);
     if (optional) return [];

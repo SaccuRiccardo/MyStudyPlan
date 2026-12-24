@@ -1,3 +1,4 @@
+import { explainViolations } from "./timetableDiagnostics.js";
 import { datedPlanningInput } from "./datedSchedule.js";
 import { cutoffMinutes, planningWindows } from "./allocationEngine.js";
 import { HALF_HOUR_MINUTES, shareHalfHours } from "./halfHours.js";
@@ -218,37 +219,42 @@ function identify(slots, oldSlots) {
 
 /** A capacity upper bound is sufficient to prove some, but not all, failures. */
 function infeasibilityReason(phase, asOf, base, cells) {
-  if (base.subjects.some(s => s.aboveMaximum)) return "Preserved work exceeds a weekly maximum.";
   const needed = s => units(Math.max(s.unallocatedMinutes, s.belowMinimum, s.deadlineShortfallMinutes));
-  if (base.subjects.some((s, i) => {
-    const max = phase.subjects[i].maxHours;
-    return max != null && s.scheduledMinutes + needed(s) * HALF_HOUR_MINUTES > max * 60;
-  })) return "A weekly maximum prevents covering all goals and requirements.";
-  if (base.subjects.reduce((n, s) => n + needed(s), 0) > cells.length)
-    return "The remaining half-hour windows cannot cover all goals and requirements.";
   for (const [i, subject] of phase.subjects.entries()) {
+    const row = base.subjects[i];
+    const total = row.scheduledMinutes + needed(row) * HALF_HOUR_MINUTES;
+    if (subject.maxHours != null && total > subject.maxHours * 60)
+      return `${subject.name} needs ${total} min including ${row.scheduledMinutes} min of preserved work. The weekly maximum is ${subject.maxHours * 60} min. Raise the maximum or reduce the goal, minimum or required work. Review preserved sessions if they already exceed the limit.`;
     const cutoff = cutoffMinutes(subject, asOf);
-    if (needed(base.subjects[i]) > cells.filter(c => finish(c) <= cutoff).length)
-      return `${subject.name || subject.id} has too little eligible time. Check its study status and exam date.`;
+    const eligible = cells.filter(c => finish(c) <= cutoff).length;
+    if (Number.isFinite(cutoff) && needed(row) > eligible && eligible < cells.length)
+      return `${subject.name} needs ${needed(row) * 30} more min but only ${eligible * 30} min are eligible. Check study status${subject.examDate ? " and the exam on " + subject.examDate : ""} in Priorities or add earlier study time.`;
   }
   for (const cutoff of new Set(base.subjects.flatMap(s => s.deadlines.map(d => d.cutoff)))) {
     const required = base.subjects.reduce((n, s) => n + Math.max(0,
       ...s.deadlines.filter(d => d.cutoff <= cutoff).map(d => d.missingMinutes)), 0);
-    if (required > cells.filter(c => finish(c) <= cutoff).length * HALF_HOUR_MINUTES)
-      return "There is insufficient time before a deadline.";
+    const minutes = cells.filter(c => finish(c) <= cutoff).length * HALF_HOUR_MINUTES;
+    if (required > minutes) {
+      const due = base.subjects.flatMap(s => s.deadlines).find(d => d.cutoff === cutoff);
+      return `By the deadline on ${due.date}, ${required} more min are required across subjects but only ${minutes} min fit. Add ${required - minutes} min before then or review required hours in Priorities.`;
+    }
   }
+  const required = base.subjects.reduce((n, s) => n + needed(s), 0);
+  if (required > cells.length)
+    return `After preserved sessions, goals and requirements need ${required * 30} more min. Only ${cells.length * 30} min fit in half-hour blocks. Add ${(required - cells.length) * 30} min of usable study time or reduce goals or requirements.`;
 }
 
 /** Evaluate complete suggestions only. The incumbent may be the previous
  * accepted week, even when its start times are off the construction grid. */
 export function optimiseTimetable(phase, options = {}) {
   const { asOf = dateKey(mondayFor(new Date())), recurring = !options.asOf } = options;
-  phase = datedPlanningInput(phase, options.academicCalendar, asOf);
+  const dailyLimits = [];
+  phase = datedPlanningInput(phase, options.academicCalendar, asOf, dailyLimits);
   const evaluate = createScheduleEvaluator(phase, asOf, { ...options, academicCalendar: undefined, recurring });
   const fixed = phase.slots.filter(preserveSession);
   const base = evaluate(fixed);
   if (!base.valid)
-    return { slots: phase.slots, evaluation: base, evaluations: 0, status: "invalid", exhausted: false };
+    return { slots: phase.slots, evaluation: base, diagnostics: explainViolations(phase, fixed, base.violations), evaluations: 0, status: "invalid", exhausted: false };
   const cells = freeCells(phase, asOf, fixed, recurring);
   // Count evaluations, never elapsed time. Validation compares every pair
   // of blocks, so reduce the allowance for unusually large inputs.
@@ -305,7 +311,7 @@ export function optimiseTimetable(phase, options = {}) {
   const status = complete ? "complete" : reason ? "infeasible"
     : exhausted ? "budget-exhausted" : "not-found";
   const slots = [...fixed, ...identify(best.slots, phase.slots)].sort(chronological);
-  return { slots, evaluation, evaluations, status, reason, exhausted };
+  return { slots, evaluation, evaluations, status, reason, exhausted, dailyLimits };
 }
 
 /** Compatibility for callers supplying additional half hours after locks. */
