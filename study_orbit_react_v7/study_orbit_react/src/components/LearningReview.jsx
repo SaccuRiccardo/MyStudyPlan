@@ -146,7 +146,7 @@ export default function LearningReview({ phase, calendar, blocks, journal, updat
   }
   return <section className="learning-review" ref={heading}>
     <h3>Learning plan</h3>
-    <p>Keep your own tasks or include suggested practice. Review recommendations before adding any to your draft.</p>
+    <p>Preview your tasks alone or include suggested practice.</p>
     <PolicyEditor phase={phase} update={update} />
     <div className="academic-fields">
       <label>Search from<input type="date" min={asOf} value={from} onChange={e => setFrom(e.target.value)} /></label>
@@ -165,7 +165,7 @@ export default function LearningReview({ phase, calendar, blocks, journal, updat
     {plan?.days && <>
       <h4>Proposed times</h4>
       <p>{plan.additions.length} activities · {plan.metrics.subjects} subjects · {plan.metrics.requiredMinutes} required minutes unplaced.
-        Breaks of at least {plan.policy.recovery} min separate suggestions from other work.
+        Minimum break · {plan.policy.recovery} min.
         Rejecting recalculates this preview only.</p>
       {plan.comparison.length > 1 && <details>
         <summary>Compare subject priorities</summary>

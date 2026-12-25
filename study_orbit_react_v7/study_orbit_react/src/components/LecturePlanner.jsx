@@ -191,7 +191,7 @@ export default function LecturePlanner({ phase, update, calendar, blocks, journa
           change={until => onRangeChange({ ...phase.period, until })} />
         {phase.period && <button className="subtle-button" type="button" onClick={() => onRangeChange(null)}>Clear dates</button>}
       </fieldset>}
-    <p>These dates limit all classes and study sessions. Changing the displayed week only changes the preview.</p>
+    <p>Classes and study stay within these dates.</p>
     <div className="academic-fields class-options">
       <Choice label="Course for new classes" options={subjects} value={subjectId} change={course => setOptions({ ...options, course })} />
       <label className="academic-check"><input type="checkbox" checked={weekly}
@@ -201,7 +201,7 @@ export default function LecturePlanner({ phase, update, calendar, blocks, journa
     {notice && <p role="alert" className="academic-warning">{notice}</p>}
     <AvailabilityCalendar classes week={week} onAdd={addClass} onEdit={showClass}
       onAddDay={day => addClass({ day, start: 540, end: 600 }, true)} />
-    <p>Each series starts on the selected day. Open a class to change attendance, travel or individual dates.</p>
+    <p>Select a class to edit dates, travel or attendance.</p>
     {issue && <p role="alert" className="academic-warning">{issue}</p>}
     {(phase.lectures || []).map(row => <MeetingEditor key={row.id} expanded={selected === row.id} toggle={() => setSelected(selected === row.id ? null : row.id)} row={row} subjects={subjects}
       recorded={logged.some(key => key.includes(":class@" + row.id + "@") || key.includes(":task@watch@" + row.id + "@"))}
@@ -218,7 +218,7 @@ export default function LecturePlanner({ phase, update, calendar, blocks, journa
     }}>Add learning task</button>
     <details className="lecture-row">
       <summary>Activity effort estimates</summary>
-      <p>Leave a rating blank to use the subject’s effort. Estimates use the same 1–10 scale as subject priorities.</p>
+      <p>Use 1–10 or leave blank for subject effort.</p>
       <div className="academic-fields">
         {Object.entries(ACTIVITIES).map(([key, name]) => <Field key={key} type="number" min="1" max="10"
           label={name} value={phase.activityEffort?.[key]} change={value => update(draft => {

@@ -4,6 +4,7 @@ import {
   ExternalLink, FileText, FolderOpen, Maximize2, Minimize2,
   PanelLeftClose, PanelLeftOpen, Pause, Play, RefreshCw, RotateCcw, Search, SkipForward, SlidersHorizontal, Timer, Volume2, VolumeX,
 } from "lucide-react";
+import { useNarrow } from "../hooks/useNarrow.js";
 import { api } from "../lib/api.js";
 import SlidesFileTree from "./SlidesFileTree.jsx";
 
@@ -33,7 +34,9 @@ export default function SlidesReader({
   const [viewerError, setViewerError] = useState("");
   const [expanded, setExpanded] = useState(false);
   const [controlsTarget, setControlsTarget] = useState(null);
-  const [sidebarHidden, setSidebarHidden] = useState(() => {
+  const narrow = useNarrow();
+  const [mobileFilesHidden, setMobileFilesHidden] = useState(true);
+  const [desktopFilesHidden, setDesktopFilesHidden] = useState(() => {
     try { return localStorage.getItem(SIDEBAR_KEY) === "true"; } catch { return false; }
   });
   const sidebarId = useId();
@@ -106,8 +109,8 @@ export default function SlidesReader({
   }, [active]);
 
   useEffect(() => {
-    try { localStorage.setItem(SIDEBAR_KEY, String(sidebarHidden)); } catch { /* Keep working without browser storage. */ }
-  }, [sidebarHidden]);
+    try { localStorage.setItem(SIDEBAR_KEY, String(desktopFilesHidden)); } catch { /* Keep working without browser storage. */ }
+  }, [desktopFilesHidden]);
 
   useEffect(() => {
     try { localStorage.setItem(SIDEBAR_WIDTH_KEY, String(sidebarWidth)); } catch { /* Optional browser preference. */ }
@@ -128,6 +131,8 @@ export default function SlidesReader({
   const files = listing?.subjectId === activeId ? listing.files : [];
   const selected = files.find((file) => file.path === selectedPath);
   const pdfUrl = selected ? `${api.slidesUrl(activeId, selected.path)}&revision=${listingRevision}` : "";
+  const sidebarHidden = narrow ? mobileFilesHidden && !!selected : desktopFilesHidden;
+  const setSidebarHidden = narrow ? setMobileFilesHidden : setDesktopFilesHidden;
   const compact = expanded || sidebarHidden;
 
   useEffect(() => {
@@ -203,7 +208,7 @@ export default function SlidesReader({
           </div>
           <div className="slides-pdf-toolbar-slot" ref={setControlsTarget} />
           <div className="slides-timer-actions">
-            <button type="button" className="secondary-button" title={sidebarHidden ? "Show PDF files" : "Hide PDF files"} aria-expanded={!sidebarHidden} aria-controls={sidebarId} onClick={() => setSidebarHidden(previous => !previous)}>
+            <button type="button" className="secondary-button" title={sidebarHidden ? "Show PDF files" : "Hide PDF files"} aria-expanded={!sidebarHidden} aria-controls={sidebarId} disabled={narrow && !selected} onClick={() => setSidebarHidden(!sidebarHidden)}>
               {sidebarHidden ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}{sidebarHidden ? "Show files" : "Hide files"}
             </button>
             <button type="button" className="primary-button" title={timer.running ? "Pause timer" : "Start timer"} onClick={() => {
@@ -222,7 +227,7 @@ export default function SlidesReader({
             <label className="slides-search"><Search size={15} /><input aria-label="Search PDFs" type="search" placeholder="Find a PDF…" value={search} onChange={(event) => setSearch(event.target.value)} /></label>
             <div className="slides-file-list" aria-busy={loading}>
               {loading ? <p className="slides-list-message" role="status">Reading your folder…</p> : files.length ? <SlidesFileTree key={slideKey(activeId, listing.folderPath)} files={files} search={search} selectedPath={selectedPath}
-                onSelect={path => { setSelectedPath(path); setViewerError(""); }} /> : <p className="slides-list-message">{!savedFolder ? "Connect a folder above to see your PDFs." : "No PDFs found. Add slides to this folder, then refresh."}</p>}
+                onSelect={path => { setSelectedPath(path); setViewerError(""); }} /> : <p className="slides-list-message">No PDFs found. Add slides and refresh.</p>}
             </div>
           </aside>
           <div className="slides-sidebar-resizer" role="separator" aria-label="Resize PDF sidebar" aria-orientation="vertical" aria-controls={sidebarId} aria-valuemin={180} aria-valuemax={sidebarMax} aria-valuenow={Math.min(sidebarWidth, sidebarMax)} tabIndex={sidebarHidden ? -1 : 0} hidden={sidebarHidden} title="Drag to resize the file list. Arrow keys adjust width; double-click to reset."
@@ -245,7 +250,7 @@ export default function SlidesReader({
             {selected ? <>
               <Suspense fallback={<p className="slides-list-message">Loading the PDF reader…</p>}><PdfReader key={pdfUrl} url={pdfUrl} name={selected.name} active={active} compact controlsTarget={controlsTarget}
                 positionKey={slideKey(activeId, listing.folderPath, selected.path)} /></Suspense>
-            </> : <div className="slides-document-empty">{savedFolder ? "Choose a PDF" : "Connect a folder to read PDFs"}</div>}
+            </> : <div className="slides-document-empty">Choose a PDF</div>}
           </div>
         </div>
         {listing?.warnings?.length > 0 && <div className="slides-list-warnings" role="status">{listing.warnings.map((warning, index) => <p key={index}>{warning}</p>)}</div>}

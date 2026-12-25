@@ -152,7 +152,7 @@ export default function BackupManager({
         </div>
         <h2 id="backupTitle">Backups</h2>
         <p className="backup-desc">
-          Snapshots copy the full workspace to a dated folder in <code>Backups/</code> on this computer.
+          Snapshots copy <code>Current_State/</code> to a dated folder in <code>Backups/</code> on this computer.
         </p>
         <div className="backup-actions">
           <button disabled={busy} onClick={exportJson}>

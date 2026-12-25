@@ -573,6 +573,11 @@ export default function App() {
     setSelectedDate(key);
     setFollowToday(key === dateKey(new Date()));
   }, []);
+  // Keep the memoized week grid independent of one-second timer updates.
+  const openAcademicCalendar = useCallback((restDate) => {
+    setRestDraft(restDate ? { id: uid(), date: restDate } : null);
+    setView("academic");
+  }, []);
   /** @brief Persist the requested appearance. */
   const themeChange = () =>
     change((d) => {
@@ -786,28 +791,25 @@ export default function App() {
               onOpenSlides={openSlides} onEdit={openEditor} />
             <DaySummary phase={activePhase} today={calendarToday} blocks={data.blocks} hoursDone={activePhase?.academicType === "lecture" ? workload.academicCompleted : hoursDone} schedule={datedSchedule} workload={workload} />
           </>}
-          {activePhase && view === "calendar" && <>
-            <WeekCalendar phase={activePhase} today={todayKey} progress={data.blocks} selectedDate={selectedDate} onSelectDate={selectDate} onOpenSession={openDiary}
-              schedule={datedSchedule} workload={selectedWorkload} onAcademic={() => navigateView("academic")} onRest={(date) => {
-                setRestDraft({ id: uid(), date });
-                setView("academic");
-                window.scrollTo({ top: 0 });
-              }} />
-          </>}
+          {activePhase && view === "calendar" && (
+            <WeekCalendar phase={activePhase} today={todayKey} progress={data.blocks}
+              selectedDate={selectedDate} onSelectDate={selectDate} onOpenSession={openDiary}
+              schedule={datedSchedule} workload={selectedWorkload} onAcademic={openAcademicCalendar} />
+          )}
           {activePhase && ["focus", "calendar"].includes(view) && (
-              <WeeklySchedule
-                phase={activePhase}
-                selectedDate={scheduleDate} compact={view === "focus"}
-                onSelectDate={selectDate}
-                now={calendarToday}
-                schedule={datedSchedule}
-                status={calendarStatus}
-                progress={data.blocks}
-                onProgress={progressChange}
-                onOpenSession={openDiary}
-                optionalNote={data.notes[scheduleDate] || ""}
-                onOptionalNote={optionalNoteChange}
-              />
+            <WeeklySchedule
+              phase={activePhase}
+              selectedDate={scheduleDate} compact={view === "focus"}
+              onSelectDate={selectDate}
+              now={calendarToday}
+              schedule={datedSchedule}
+              status={calendarStatus}
+              progress={data.blocks}
+              onProgress={progressChange}
+              onOpenSession={openDiary}
+              optionalNote={data.notes[scheduleDate] || ""}
+              onOptionalNote={optionalNoteChange}
+            />
           )}
           {activePhase && ["focus", "planning"].includes(view) && <>
             {activePhase.availability && <RecommendationReview brief={view === "focus"} onReview={() => {
@@ -846,19 +848,19 @@ export default function App() {
               data={data} active={activePhase} today={todayKey} onApprove={saveCollection} />
           </div>
         </div>
-          <div hidden={view !== "music"}>
-            <FocusShelf
-              items={data.audioItems}
-              onChange={(items) =>
-                change(
-                  (d) => {
-                    d.audioItems = items;
-                  },
-                  ["audioItems"],
-                )
-              }
-            />
-          </div>
+        <div hidden={view !== "music"}>
+          <FocusShelf
+            items={data.audioItems}
+            onChange={(items) =>
+              change(
+                (d) => {
+                  d.audioItems = items;
+                },
+                ["audioItems"],
+              )
+            }
+          />
+        </div>
       </Layout>
       {wizard && (
         <PhasePlanner

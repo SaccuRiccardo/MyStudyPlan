@@ -80,9 +80,12 @@ export default function AvailabilityCalendar({ windows = [], onAdd, onEdit, onAd
     <div className="availability-calendar-scroll" tabIndex={0} role="region" aria-label={classes ? "Class grid" : "Recurring availability grid"}>
       <div className="availability-calendar-grid" style={{ "--availability-height": hourCount * 32 + "px" }}>
         <div className="calendar-corner">Time</div>
-        {DAYS.map((day, index) => <button key={day} type="button" className="calendar-day-heading" disabled={week?.outside[index]}
-          aria-label={classes ? `Add ${day} class` : `Add ${day} ${kind} window`}
-          onClick={() => onAddDay(index, kind)}>{day.slice(0, 3)} {week?.dates[index].slice(-2)} <Plus size={12} aria-hidden="true" /></button>)}
+        {DAYS.map((day, index) => {
+          const label = day.slice(0, 3) + (week ? " " + week.dates[index].slice(-2) : "");
+          return <button key={day} type="button" className="calendar-day-heading" disabled={week?.outside[index]}
+            aria-label={`${label} · Add ${day} ${classes ? "class" : kind + " window"}`}
+            onClick={() => onAddDay(index, kind)}>{label} <Plus size={12} aria-hidden="true" /></button>;
+        })}
         <div className="calendar-time-axis" aria-hidden="true" style={{ "--calendar-height": "var(--availability-height)" }}>
           {Array.from({ length: hourCount }, (_, i) => start + i * 60).map(time =>
             <span key={time} style={{ top: percent(time - start) }}>{clock(time)}</span>)}

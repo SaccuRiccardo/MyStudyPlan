@@ -1,5 +1,5 @@
 import { useDialog } from "../hooks/useDialog.js";
-import { NotebookPen, X, CheckCircle2, Timer } from "lucide-react";
+import { X, Timer } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { formatCount, HANDOFF_MINUTES } from "../lib/time.js";
 
@@ -44,53 +44,34 @@ export default function NextStepModal({
         aria-labelledby="handoffTitle"
       >
         <div className="dialog-top">
-          <span className="dialog-caption">
-            <NotebookPen size={17} /> NEXT SESSION PLAN
-          </span>
+          <h2 id="handoffTitle">{subjectName}</h2>
           <button className="close-button" aria-label="Close" onClick={onClose}>
             <X size={19} />
           </button>
         </div>
         <div className="handoff-heading">
-          <div>
-            <h2 id="handoffTitle">Next time: {subjectName}</h2>
-            <p>
-              Leave a next step, or open the study log to record what you did.
-              You can return from the calendar at any time.
-            </p>
-          </div>
+          <label className="editor-label" htmlFor="nextStepContent">Next step</label>
           {auto && (
-            <span className="handoff-countdown">
+            <span className="handoff-countdown" role="timer" aria-label="Planning time left">
               <Timer size={15} />
               {countdown?.slice(3)}
             </span>
           )}
         </div>
-        <label className="editor-label" htmlFor="nextStepContent">
-          START HERE NEXT TIME
-        </label>
         <textarea
           id="nextStepContent"
           ref={inputRef}
           value={text}
           onChange={(e) => onChange(e.target.value)}
           onBlur={onCommit}
-          placeholder="For example: Continue with TLS remote attestation §4; check the reference values and finish the diagram."
-          rows={6}
+          placeholder="Finish exercise 4"
+          rows={4}
         />
-        <div className="editor-tip">
-          <CheckCircle2 size={16} /> Changes are saved automatically to your
-          local JSON file.
-        </div>
         <div className="dialog-bottom">
-          <span>
-            {auto
-              ? "The handoff is a reminder; you can keep editing after it ends."
-              : "You can update this note whenever you want."}
-          </span>
+          <span>Autosaves locally.{auto && " Keep editing after the timer ends."}</span>
           <div className="header-actions">
             <button className="secondary-button" onClick={onDiary}>Open study log</button>
-            <button className="primary-button" onClick={onClose}>Done — continue</button>
+            <button className="primary-button" onClick={onClose}>Done</button>
           </div>
         </div>
       </section>

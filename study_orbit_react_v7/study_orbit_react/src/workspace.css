@@ -174,19 +174,17 @@
 .diary-section-heading h2 { font-size: 17px; margin: 0; }
 .diary-entry { background: transparent; border: 0; border-top: 1px solid var(--line); padding-inline: 0; border-radius: 0; }
 .diary-history { margin-top: 20px; }
+.diary-form .feedback-fields { margin: 0; padding: 0; background: transparent; }
+.diary-form .feedback-fields summary { padding: 7px 0; font-size: 14px; }
 .history-filters { margin: 8px 0; }
 .pomodoro-page { max-width: 700px; margin-inline: auto; gap: 8px; }
 .pomodoro-settings { padding: 0; }
 .pomodoro-settings summary { padding-block: 10px; font-size: 14px; color: var(--accent); }
-.pomodoro-settings summary svg { display: none; }
 .pomodoro-soundscape { min-width: 0; }
 .academic-section a { display: inline-block; padding-block: 8px; }
 .view-slides .slides-pdf-toolbar-slot { display: flex; }
 .pdf-toolbar-menu .pdf-controls { max-height: 60dvh; overflow-y: auto; }
 .slides-workspace.is-compact .slides-timer-actions { flex-wrap: wrap; }
-@media (min-width: 720px) {
-  .diary-form-meta { grid-template-columns: repeat(3,minmax(0,1fr)); gap: 8px 14px; }
-}
 .diary-subject-select,.slides-subject-select { white-space: nowrap; overflow-wrap: normal; }
 .diary-heading .diary-subject-select select,.slides-subject-select select { width: auto; max-width: min(60vw, 320px); }
 .diary-form-meta { display: block; }
@@ -197,3 +195,23 @@
 .view-settings .sound-settings + .sound-settings { margin-block: 0; }
 .view-settings .custom-sound { margin: 12px 0; }
 .orbit-page .academic-calendar > .academic-section:first-of-type { margin-top: 0; border-top: 0; padding-top: 0; }
+
+@media (max-width: 850px) {
+  .view-slides .slides-workspace .slides-timer-bar { gap: 8px; padding: 10px; }
+  .view-slides .slides-workspace .slides-timer-actions { flex-wrap: wrap; gap: 6px; }
+  .view-slides .slides-workspace .slides-timer-actions button:is(:first-child,.primary-button) {
+    font-size: 12px;
+    gap: 4px;
+  }
+  .view-slides .slides-workspace .slides-timer-copy { min-width: 0; }
+  .view-slides .pdf-toolbar-menu > button { font-size: 12px; }
+}
+.handoff-dialog .dialog-top h2 { margin: 0; font-size: 21px; overflow-wrap: anywhere; }
+.handoff-dialog .handoff-heading { display: flex; align-items: center; margin: 18px 0 8px; }
+.handoff-dialog .handoff-heading > * { margin: 0; }
+.handoff-dialog .editor-label { font-size: 14px; letter-spacing: normal; }
+.handoff-dialog .dialog-bottom { margin-top: 16px; padding-top: 0; border-top: 0; flex-wrap: wrap; }
+.handoff-dialog .dialog-bottom > span { font-size: 13px; flex: 1 1 180px; }
+@media (max-width: 600px) {
+  .handoff-dialog .dialog-bottom > span { flex-basis: auto; }
+}

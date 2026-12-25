@@ -64,7 +64,7 @@ with tempfile.TemporaryDirectory() as root, ExitStack() as cleanup:
     page.locator("#newSubjectName").fill("Algebra")
     click("Add subject")
     page.locator(".planner-footer-actions .primary-button").click()
-    click("Add Monday class")
+    page.get_by_role("button", name="Add Monday class").click()
     meeting = planner.locator("[id^=meeting-]").first
     meeting.get_by_label("Title", exact=True).fill("Linear maps")
     meeting.get_by_label("Repeat weekly").check()

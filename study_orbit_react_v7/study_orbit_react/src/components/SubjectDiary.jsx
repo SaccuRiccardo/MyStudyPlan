@@ -325,7 +325,7 @@ export default function SubjectDiary({
         </details>
         <label>
           Session goal
-          <input value={draft.goal} disabled={saving} maxLength={180} placeholder="What did you want to understand or practise?" onChange={(event) => update("goal", event.target.value)} />
+          <input value={draft.goal} disabled={saving} maxLength={180} placeholder="Optional" onChange={(event) => update("goal", event.target.value)} />
         </label>
         <label>
           What I studied

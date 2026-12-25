@@ -23,6 +23,8 @@ export default function DashboardWidget({ phase, position, now, blocks, handoffs
   const elapsed = mode === "study" ? (now - event.actualStart) / (event.end - event.actualStart)
     : 1 - remaining / (HANDOFF_MINUTES * 60000);
 
+  const elapsedPercent = Math.min(100, Math.max(0, elapsed * 100));
+
   return (
     <section className="hero panel" aria-label="Study session">
       <div className="session-overview">
@@ -38,7 +40,12 @@ export default function DashboardWidget({ phase, position, now, blocks, handoffs
         <div className="session-clock">
           <span>{mode === "free" ? "Starts in" : handoff ? "Planning time left" : "Time left"}</span>
           <div className="countdown" role="timer">{formatCount(remaining)}</div>
-          {mode !== "free" && <div className="progress-track"><div style={{ width: Math.min(100, Math.max(0, elapsed * 100)) + "%" }} /></div>}
+          {mode !== "free" && (
+            <div className="progress-track" role="progressbar" aria-label="Time elapsed"
+              aria-valuenow={Math.round(elapsedPercent)} title={`${Math.round(elapsedPercent)}% elapsed`}>
+              <div style={{ width: elapsedPercent + "%" }} />
+            </div>
+          )}
         </div>
       </div>
       {goal && <p className="focus-goal">{goal}</p>}

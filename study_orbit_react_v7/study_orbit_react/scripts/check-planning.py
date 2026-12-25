@@ -184,6 +184,8 @@ with tempfile.TemporaryDirectory() as root, ExitStack() as cleanup:
     page.keyboard.press("Escape")
     assert page.locator(".orbit-nav button:focus").inner_text() == "More"
     assert not page.locator("#more-sections").is_visible()
+    calendar.get_by_role("button", name="Today", exact=True).click()
+    page.locator('.calendar-day-heading[aria-current="date"]:focus').wait_for()
     click("Show grid")
     click("Show agenda")
     page.set_viewport_size({"width": 1280, "height": 800})

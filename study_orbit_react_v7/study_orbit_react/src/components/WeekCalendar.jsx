@@ -56,8 +56,9 @@ function SessionPicker({ group, name, onClose, onOpen, isDone }) {
 }
 
 /** Browse dated occurrences of the recurring plan and open each session's study diary. */
-function WeekCalendar({ phase, today, progress, selectedDate, onSelectDate, onOpenSession, schedule, workload, onRest, onAcademic }) {
+function WeekCalendar({ phase, today, progress, selectedDate, onSelectDate, onOpenSession, schedule, workload, onAcademic }) {
   const narrow = useNarrow();
+  const todayHeading = useRef(null);
   const [openedGroup, setOpenedGroup] = useState(null);
   const [preference, setPreference] = useState({});
   const agenda = preference[narrow] ?? narrow;
@@ -96,7 +97,10 @@ function WeekCalendar({ phase, today, progress, selectedDate, onSelectDate, onOp
           >
             <ChevronLeft size={17} />
           </button>
-          <button type="button" onClick={() => onSelectDate?.(dateKey(new Date()))}>
+          <button type="button" onClick={() => {
+            onSelectDate?.(dateKey(new Date()));
+            if (agenda) requestAnimationFrame(() => todayHeading.current?.focus());
+          }}>
             Today
           </button>
           <button
@@ -127,6 +131,7 @@ function WeekCalendar({ phase, today, progress, selectedDate, onSelectDate, onOp
               <div className="calendar-day" key={key}>
                 <button type="button" className={`calendar-day-heading ${key === selectedDate ? "selected" : ""}`}
                   style={{ gridColumn: index + 2, gridRow: 1 }}
+                  ref={key === today ? todayHeading : null}
                   aria-current={key === today ? "date" : undefined}
                   aria-pressed={key === selectedDate} onClick={() => onSelectDate?.(key)}>
                   {key === today && "Today · "}{DAYS[index]}
@@ -185,8 +190,8 @@ function WeekCalendar({ phase, today, progress, selectedDate, onSelectDate, onOp
       {openedGroup && <SessionPicker group={openedGroup} name={openedGroup.name} isDone={isDone}
         onOpen={openSession} onClose={() => setOpenedGroup(null)} />}
       <div className="calendar-actions">
-        <button className="text-button" onClick={() => onRest(dateKey(selected))}>Add rest day for {dateKey(selected)}</button>
-        <button className="text-button" onClick={onAcademic}>Academic Calendar</button>
+        <button className="text-button" onClick={() => onAcademic(dateKey(selected))}>Add rest day for {dateKey(selected)}</button>
+        <button className="text-button" onClick={() => onAcademic()}>Academic Calendar</button>
       </div>
     </section>
   );
