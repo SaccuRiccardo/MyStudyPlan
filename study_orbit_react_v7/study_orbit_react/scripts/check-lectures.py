@@ -60,13 +60,12 @@ with tempfile.TemporaryDirectory() as root, ExitStack() as cleanup:
     planner = page.locator(".planner-dialog")
     calendar = page.locator("#timetable")
     click("Create a phase")
-    page.get_by_label("Academic period", exact=True).select_option("lecture")
-    click("Start with 3 + 2 + 2")
-    click("Continue")
+    page.get_by_text("Lecture Period", exact=True).click()
     page.locator("#newSubjectName").fill("Algebra")
     click("Add subject")
-    click("Add class")
-    meeting = planner.locator(".lecture-row").first
+    page.locator(".planner-footer-actions .primary-button").click()
+    click("Add Monday class")
+    meeting = planner.locator("[id^=meeting-]").first
     meeting.get_by_label("Title", exact=True).fill("Linear maps")
     meeting.get_by_label("Repeat weekly").check()
     meeting.get_by_label("Repeat through").fill("2027-01-11")
@@ -78,8 +77,15 @@ with tempfile.TemporaryDirectory() as root, ExitStack() as cleanup:
     change = meeting.locator("fieldset").last
     change.get_by_label("Original meeting").select_option("2027-01-04")
     change.get_by_label("Revised Attendance").select_option("recording")
+    page.locator(".planner-footer-actions .primary-button").click()
+    page.get_by_text("Study presets and notes").click()
+    click("Start with 3 + 2 + 2")
+    click("Back")
+    tasks = page.get_by_text("Learning tasks, recordings and workload settings")
+    if not tasks.evaluate("e=>e.parentElement.open"):
+        tasks.click()
     click("Add learning task")
-    task = planner.locator(".lecture-row").nth(1)
+    task = planner.locator(".lecture-row .lecture-row").first
     task.get_by_label("Title", exact=True).fill("Practice set")
     task.get_by_label("Learning activity").select_option("problems")
     task.get_by_label("Linked meeting").select_option(index=1)
@@ -92,8 +98,8 @@ with tempfile.TemporaryDirectory() as root, ExitStack() as cleanup:
     click("Suggest task times")
     assert page.request.get(api + "/state").json()["phases"] == []
     click("Accept times into draft")
-    for _ in range(4):
-        click("Continue")
+    for _ in range(5):
+        page.locator(".planner-footer-actions .primary-button").click()
     fill("Phase name", "Teaching")
     click("Save phase")
     page.locator(".lecture-overview").wait_for()
@@ -102,6 +108,7 @@ with tempfile.TemporaryDirectory() as root, ExitStack() as cleanup:
     phase = state["phases"][0]
     assert phase["academicType"] == "lecture" and len(phase["placements"]) == 2
     assert len(phase["slots"]) == 0
+    click("Calendar")
     assert calendar.locator(".class-session").count() == 1
     assert calendar.locator(".calendar-session").count() == 2
     page.locator(".weekly-schedule .class-session .check-button").click()
@@ -116,7 +123,7 @@ with tempfile.TemporaryDirectory() as root, ExitStack() as cleanup:
     fill("Perceived effort (1–10)", "6")
     click("Save study log")
     page.locator(".diary-save-message").wait_for()
-    click("Focus")
+    click("Today")
     assert "unresolved concepts" in page.locator(".today-learning").inner_text()
     before = page.request.get(api + "/state").json()
     assert next(iter(before["journal"].values()))["feedback"]["actualMinutes"] == 55
@@ -163,6 +170,7 @@ with tempfile.TemporaryDirectory() as root, ExitStack() as cleanup:
     page.reload()
     page.locator(".lecture-overview").wait_for()
     page.set_viewport_size({"width": 360, "height": 760})
+    click("Calendar")
     calendar.locator(".week-agenda").wait_for()
     fits()
     click("Next calendar week")
@@ -171,17 +179,21 @@ with tempfile.TemporaryDirectory() as root, ExitStack() as cleanup:
     assert calendar.locator(".class-session").count() == 1
     assert "Recorded lecture viewing" in calendar.inner_text()
     page.set_viewport_size({"width": 1280, "height": 800})
+    click("Planning")
     page.get_by_title("Duplicate phase").click()
     planner.locator(".step-navigation button").first.click()
-    page.get_by_label("Academic period", exact=True).select_option("independent")
+    click("Period type")
+    page.get_by_text("Independent Study Period", exact=True).click()
     planner.locator(".step-navigation button").last.click()
     fill("Phase name", "Revision")
     click("Save phase")
     saved()
+    click("Planning")
     page.locator(".phase-choice").first.click()
     page.locator(".lecture-overview").wait_for()
     click("Manage classes and tasks")
-    planner.locator(".lecture-row").first.get_by_label("Title", exact=True).fill("Updated maps")
+    planner.locator("[id^=meeting-] summary").first.click()
+    planner.locator("[id^=meeting-]").first.get_by_label("Title", exact=True).fill("Updated maps")
     planner.locator(".step-navigation button").last.click()
     click("Save phase")
     page.locator(".lecture-overview").wait_for()
@@ -197,6 +209,7 @@ with tempfile.TemporaryDirectory() as root, ExitStack() as cleanup:
     assert restored["phases"] == state["phases"] and restored["journal"] == state["journal"]
     page.reload()
     page.locator(".lecture-overview").wait_for()
+    click("Planning")
     page.get_by_text("Plan a phase collection").click()
     fill("Collection name", "Mixed semester")
     click("Generate preview")

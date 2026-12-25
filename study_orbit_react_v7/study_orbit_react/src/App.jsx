@@ -17,12 +17,12 @@ import { playSessionSound, unlockSessionAudio, SOUND_GRACE_MS } from "./lib/sess
 import PresetLibrary from "./components/PresetLibrary.jsx";
 import { progressForWeek } from "./lib/progress.js";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { CalendarPlus2, ArrowRight, ShieldCheck, Target, Timer, Library, BookOpen, Presentation } from "lucide-react";
+import { CalendarPlus2, ArrowRight, ArchiveRestore, Save, Timer } from "lucide-react";
 import SubjectManager from "./components/SubjectManager.jsx";
 import { saveSubject, deleteSubject } from "./lib/subjects.js";
 import Layout from "./Layout.jsx";
 import DashboardWidget from "./components/DashboardWidget.jsx";
-import NextBlock from "./components/NextBlock.jsx";
+import PhaseManager from "./components/PhaseManager.jsx";
 import WeekCalendar from "./components/WeekCalendar.jsx";
 import WeeklySchedule from "./components/WeeklySchedule.jsx";
 import AllocationCard from "./components/AllocationCard.jsx";
@@ -191,9 +191,7 @@ export default function App() {
     return null;
   };
   const activeSubjectId = position.event?.slot.subjectId;
-  const note = activeSubjectId
-    ? data?.handoffs[activeSubjectId]?.text || ""
-    : "";
+
   const weekKey = dateKey(mondayFor(position.event?.base || now));
   const weeklyProgress = useMemo(
     () => progressForWeek(activePhase, data?.blocks || {}, parseDate(weekKey), data?.journal),
@@ -241,7 +239,7 @@ export default function App() {
   }, [change]);
   const calendarToday = useMemo(() => parseDate(todayKey), [todayKey]);
   useEffect(() => {
-    if (!data || wizard || backupsOpen || view !== "focus") return;
+    if (!data || wizard || backupsOpen || !["focus", "calendar"].includes(view)) return;
     if (
       position.mode === "handoff" &&
       eventToken &&
@@ -369,7 +367,7 @@ export default function App() {
   }, [change, flush]);
   const canLeaveDiary = () => !diaryDirty || window.confirm("Leave this study log without saving your changes?");
   const navigateView = (id) => {
-    if (id !== view && !canLeaveDiary()) return;
+    if (id !== view && !canLeaveDiary()) return false;
     if (id === "slides" && view !== "slides") setSlidesSubjectId((current) =>
       data.subjects.some((subject) => subject.id === current) ? current :
       data.subjects.some((subject) => subject.id === activeSubjectId) ? activeSubjectId : data.subjects[0]?.id || null);
@@ -558,15 +556,16 @@ export default function App() {
     [change],
   );
   /** @brief Autosave the selected date reminder. */
+  const scheduleDate = view === "focus" ? todayKey : selectedDate;
   const optionalNoteChange = useCallback(
     (text) =>
       change(
         (d) => {
-          d.notes[selectedDate] = text;
+          d.notes[scheduleDate] = text;
         },
         ["notes"],
       ),
-    [change, selectedDate],
+    [change, scheduleDate],
   );
   /** @brief Allow manual week browsing or return to following today. */
   const selectDate = useCallback((key) => {
@@ -679,213 +678,176 @@ export default function App() {
         data={data}
         now={now}
         activePhase={activePhase}
-        hoursDone={activePhase?.academicType === "lecture" ? workload.academicCompleted : hoursDone}
-        workload={workload}
         view={view}
         onNavigate={navigateView}
-        onPhase={switchPhase}
-        onCreate={() => openWizard("create")}
-        onEdit={() => openWizard("edit")}
-        onDuplicate={() => openWizard("duplicate")}
-        onDelete={deletePhase}
         onTheme={themeChange}
-        onBackups={() => setBackupsOpen(true)}
-        onSaveState={() =>
-          saveStateBackup("create").catch((e) => setNotice(e.message))
-        }
         saving={diaryDirty && saving !== "error" ? "draft" : saving}
       >
-        <nav className="workspace-nav" aria-label="Workspace sections">
-          {[
-            ["focus", "Focus", Target],
-            ["academic", "Academic Calendar", CalendarPlus2],
-            ["pomodoro", "Pomodoro", Timer],
-            ["slides", "Slides", Presentation],
-            ["subjects", "Subjects", Library],
-            ["diary", "Study diary", BookOpen],
-          ].map(([id, label, Icon]) => (
-            <button
-              key={id}
-              aria-current={view === id ? "page" : undefined}
-              className={view === id ? "active" : ""}
-              onClick={() => navigateView(id)}
-            >
-              <Icon size={16} aria-hidden="true" /> {label}
-            </button>
-          ))}
-        </nav>
         {view !== "pomodoro" && view !== "slides" && timer.running && <button className="pomodoro-running-banner" onClick={() => navigateView("pomodoro")}><Timer size={16} /> Pomodoro · {timer.mode === "focus" ? "Focus" : "Break"} · {String(Math.floor(timer.remainingSeconds / 60)).padStart(2, "0")}:{String(timer.remainingSeconds % 60).padStart(2, "0")} <span>Return to timer <ArrowRight size={14} /></span></button>}
-        <div className={`workspace-grid ${view === "focus" ? "is-focus" : view === "slides" || view === "tools" ? "is-reader" : ""}`}>
-          <div className="workspace-page">
-            {view === "academic" && <AcademicCalendar
-              key={restDraft?.id || "calendar"}
-              calendar={data.academicCalendar} phases={data.phases} activeId={data.phase}
-              selectedDate={selectedDate} restDate={restDraft?.date} blocks={data.blocks} journal={data.journal}
-              onEditPhase={(phase) => openWizard("edit", phase)}
-              onApply={(calendar) => {
-                change((d) => { d.academicCalendar = calendar; }, ["academicCalendar"]);
-                setNotice("Academic calendar saved locally.");
-              }} />}
-            {view === "tools" && <ToolsLibrary tools={data.tools} onChange={(tools) => change((d) => { d.tools = tools; }, ["tools"])} />}
-            {/* Keep the reader and PDF document cache available between workspace sections. */}
-            {(slidesOpened || view === "slides") && <div className="slides-persistent-view" hidden={view !== "slides"}><SlidesReader
-              active={view === "slides"}
-              subjects={data.subjects}
-              subjectId={slidesSubjectId || data.subjects[0]?.id}
-              onSelectSubject={setSlidesSubjectId}
-              onSaveFolder={saveSlidesFolder}
-              timer={timer}
-              onStartTimer={startPomodoroTimer}
-              ambience={{ ...ambience, available: pomodoroPreferences.ambient !== "off" }}
-              onOpenPomodoro={() => navigateView("pomodoro")}
-            /></div>}
-            {view === "pomodoro" && <Pomodoro timer={timer} preferences={pomodoroPreferences} onPreferences={updatePomodoroPreferences} ambience={ambience} onStart={startPomodoroTimer}
-              subject={position.mode === "study" ? subjectName(activePhase, position.event.slot.subjectId) : null}
-              sessionEnd={position.mode === "study" ? position.event.end : null} />}
-            {view === "presets" && (
-              <PresetLibrary
-                presets={data.presets}
-                onSave={savePreset}
-                onDelete={removePreset}
-                onBuild={buildFromPreset}
-              />
-            )}
-            {view === "subjects" && (
-              <SubjectManager
-                subjects={data.subjects}
-                onSave={saveLibrarySubject}
-                onDelete={removeLibrarySubject}
-                onOpenDiary={openDiary}
-                onOpenSlides={openSlides}
-              />
-            )}
-            {view === "settings" && (
-              <Settings settings={data.settings} onChange={(settings) =>
-                change((d) => { d.settings = settings; }, ["settings"])
-              } />
-            )}
-            {view === "diary" && (diarySubject ? (
-              <SubjectDiary
-                subject={diarySubject}
-                subjects={diarySubjects}
-                entries={journalEntriesForSubject(data, diarySubject.id)}
-                handoff={data.handoffs[diarySubject.id]}
-                selection={diarySelection?.subjectId === diarySubject.id ? diarySelection : null}
-                phases={data.phases}
-                onSelectSubject={(id) => openDiary(id)}
-                onSelectEntry={(entry) => openDiary(entry.subjectId, entry)}
-                onSaveEntry={saveDiaryEntry}
-                onBack={() => setView("focus")}
-                onDirtyChange={setDiaryDirty}
-              />
-            ) : (
-              <section className="panel section-panel">
-                <h2>Study diary</h2>
-                <p>Add a subject to start recording your studying.</p>
-                <button className="primary-button" onClick={() => setView("subjects")}>Open subjects</button>
-              </section>
-            ))}
-            {view === "focus" && (
-              <>
-                {!activePhase ? (
-                  <div className="empty-dashboard panel">
-                    <div className="welcome-icon">
-                      <CalendarPlus2 size={31} />
-                    </div>
-                    <span className="eyebrow">WELCOME TO STUDY ORBIT</span>
-                    <h2>A plan built around your life.</h2>
-                    <p>
-                      Start with your available time, then choose your
-                      semester’s subjects and priorities. Study Orbit adapts to
-                      early mornings, late nights, and everything between.
-                    </p>
-                    <div className="welcome-actions">
-                      <button
-                        className="primary-button"
-                        onClick={() => openWizard("create")}
-                      >
-                        <CalendarPlus2 size={17} /> Create your first phase{" "}
-                        <ArrowRight size={16} />
-                      </button>
-                    </div>
-                    <p className="welcome-caption">
-                      <ShieldCheck size={14} /> Everything is stored only on
-                      this computer.
-                    </p>
-                  </div>
-                ) : (
-                  <>
-                    <div className="top-grid">
-                      <DashboardWidget
-                        phase={activePhase}
-                        position={position}
-                        now={now}
-                        note={note}
-                        onOpenSlides={openSlides}
-                        onEdit={openEditor}
-                      />
-                      <NextBlock
-                        phase={activePhase}
-                        next={position.next}
-                        handoffs={data.handoffs}
-                        onEdit={openEditor}
-                      />
-                    </div>
-                    <DaySummary phase={activePhase} today={calendarToday} blocks={data.blocks} hoursDone={activePhase?.academicType === "lecture" ? workload.academicCompleted : hoursDone} schedule={datedSchedule} workload={workload} />
-                    {activePhase.academicType === "lecture" && <LectureOverview phase={activePhase} today={todayKey}
-                      now={now} journal={data.journal} calendar={data.academicCalendar}
-                      onReview={() => setWizard({ mode: "edit", phase: clone(activePhase), key: uid(), manageLectures: true, startLearning: true })}
-                      schedule={datedSchedule} blocks={data.blocks} workload={selectedWorkload} onSelectDate={selectDate}
-                      onEdit={() => setWizard({ mode: "edit", phase: clone(activePhase), key: uid(), manageLectures: true })} />}
-                    {activePhase.availability && <RecommendationReview phases={data.phases} key={activePhase.id} phase={activePhase} day={todayKey}
-                      academicCalendar={data.academicCalendar} onCalendar={() => navigateView("academic")}
-                      blocks={data.blocks} journal={data.journal} onDraft={phase => setWizard({
-                        mode: "recommendation", phase, key: uid(), original: JSON.stringify(activePhase), day: todayKey
-                      })} />}
-                    {activePhase.availability && <details className="planning-details">
-                      <summary>Weekly time and workload · week of {allocationWeek}</summary>
-                      <TemplateDetails weekOnly phases={data.phases} phase={activePhase} from={allocationWeek} academicCalendar={data.academicCalendar} />
-                    </details>}
-                    <WeekCalendar phase={activePhase} today={todayKey} progress={data.blocks} selectedDate={selectedDate} onSelectDate={selectDate} onOpenSession={openDiary}
-                      schedule={datedSchedule} workload={selectedWorkload} onRest={(date) => {
-                        setRestDraft({ id: uid(), date });
-                        setView("academic");
-                        window.scrollTo({ top: 0 });
-                      }} />
-                    <div className="content-grid">
-                      <WeeklySchedule
-                        phase={activePhase}
-                        selectedDate={selectedDate}
-                        onSelectDate={selectDate}
-                        now={calendarToday}
-                        schedule={datedSchedule}
-                        status={calendarStatus}
-                        progress={data.blocks}
-                        onProgress={progressChange}
-                        onEdit={openEditor}
-                        onOpenSession={openDiary}
-                        optionalNote={data.notes[selectedDate] || ""}
-                        onOptionalNote={optionalNoteChange}
-                      />
-                      <div className="side-stack">
-                        <AllocationCard
-                          phase={phaseForWeek(activePhase, parseDate(allocationWeek))}
-                          completed={allocationCompletion.bySubject}
-                          weekStart={allocationWeek}
-                          workload={selectedWorkload}
-                        />
-                      </div>
-                    </div>
-                  </>
-                )}
-              </>
-            )}
-            <div className="collection-wrap" hidden={view !== "focus"}>
-              <Collections dirty={collectionDirty} key={JSON.stringify([activePhase?.id, collectionRevision])}
-                data={data} active={activePhase} today={todayKey} onApprove={saveCollection} />
+        <div className="workspace-page">
+          {view === "settings" && <div className="utility-row">
+            <button className="secondary-button" onClick={() => setBackupsOpen(true)}>
+              <ArchiveRestore size={16} /> Backups
+            </button>
+            <button className="secondary-button" onClick={() =>
+              saveStateBackup("create").catch(e => setNotice(e.message))}>
+              <Save size={16} /> Save State
+            </button>
+          </div>}
+          {view === "planning" && <>
+            <PhaseManager data={data} now={now} activePhase={activePhase} onPhase={switchPhase}
+              onCreate={() => openWizard("create")} onEdit={() => openWizard("edit")}
+              onDuplicate={() => openWizard("duplicate")} onDelete={deletePhase} />
+            <div className="utility-row">
+              <button className="secondary-button" onClick={() => navigateView("presets")}>Weekly presets</button>
+              <button className="secondary-button" onClick={() => navigateView("academic")}>Academic Calendar</button>
             </div>
+          </>}
+          {view === "calendar" && <div className="utility-row">
+            <button className="text-button" onClick={() => navigateView("academic")}>Academic Calendar</button>
+          </div>}
+          {view === "academic" && <AcademicCalendar
+            key={restDraft?.id || "calendar"}
+            calendar={data.academicCalendar} phases={data.phases} activeId={data.phase}
+            selectedDate={selectedDate} restDate={restDraft?.date} blocks={data.blocks} journal={data.journal}
+            onEditPhase={(phase) => openWizard("edit", phase)}
+            onApply={(calendar) => {
+              change((d) => { d.academicCalendar = calendar; }, ["academicCalendar"]);
+              setNotice("Academic calendar saved locally.");
+            }} />}
+          {view === "tools" && <ToolsLibrary tools={data.tools} onChange={(tools) => change((d) => { d.tools = tools; }, ["tools"])} />}
+          {/* Keep the reader and PDF document cache available between workspace sections. */}
+          {(slidesOpened || view === "slides") && <div className="slides-persistent-view" hidden={view !== "slides"}><SlidesReader
+            active={view === "slides"}
+            subjects={data.subjects}
+            subjectId={slidesSubjectId || data.subjects[0]?.id}
+            onSelectSubject={setSlidesSubjectId}
+            onSaveFolder={saveSlidesFolder}
+            timer={timer}
+            onStartTimer={startPomodoroTimer}
+            ambience={{ ...ambience, available: pomodoroPreferences.ambient !== "off" }}
+            onOpenPomodoro={() => navigateView("pomodoro")}
+          /></div>}
+          {view === "pomodoro" && <Pomodoro timer={timer} preferences={pomodoroPreferences} onPreferences={updatePomodoroPreferences} ambience={ambience} onStart={startPomodoroTimer}
+            subject={position.mode === "study" ? subjectName(activePhase, position.event.slot.subjectId) : null}
+            sessionEnd={position.mode === "study" ? position.event.end : null} />}
+          {view === "presets" && (
+            <PresetLibrary
+              presets={data.presets}
+              onSave={savePreset}
+              onDelete={removePreset}
+              onBuild={buildFromPreset}
+            />
+          )}
+          {view === "subjects" && (
+            <SubjectManager
+              subjects={data.subjects}
+              onSave={saveLibrarySubject}
+              onDelete={removeLibrarySubject}
+              onOpenDiary={openDiary}
+              onOpenSlides={openSlides}
+            />
+          )}
+          {view === "settings" && (
+            <Settings settings={data.settings} onChange={(settings) =>
+              change((d) => { d.settings = settings; }, ["settings"])
+            } />
+          )}
+          {view === "diary" && (diarySubject ? (
+            <SubjectDiary
+              subject={diarySubject}
+              subjects={diarySubjects}
+              entries={journalEntriesForSubject(data, diarySubject.id)}
+              handoff={data.handoffs[diarySubject.id]}
+              selection={diarySelection?.subjectId === diarySubject.id ? diarySelection : null}
+              phases={data.phases}
+              onSelectSubject={(id) => openDiary(id)}
+              onSelectEntry={(entry) => openDiary(entry.subjectId, entry)}
+              onSaveEntry={saveDiaryEntry}
+              onBack={() => setView("calendar")}
+              onDirtyChange={setDiaryDirty}
+            />
+          ) : (
+            <section className="panel section-panel">
+              <h2>Study diary</h2>
+              <p>Add a subject to start recording your studying.</p>
+              <button className="primary-button" onClick={() => setView("subjects")}>Open subjects</button>
+            </section>
+          ))}
+          {!activePhase && ["focus", "calendar"].includes(view) && (
+            <section className="empty-dashboard panel">
+              <h2>Plan your first week</h2>
+              <p>Choose your subjects and study times.</p>
+              <button className="primary-button" onClick={() => openWizard("create")}>
+                <CalendarPlus2 size={17} /> Create a phase
+              </button>
+            </section>
+          )}
+          {activePhase && view === "focus" && <>
+            <DashboardWidget phase={activePhase} position={position} now={now}
+              handoffs={data.handoffs} blocks={data.blocks} onOpenSession={openDiary}
+              onOpenSlides={openSlides} onEdit={openEditor} />
+            <DaySummary phase={activePhase} today={calendarToday} blocks={data.blocks} hoursDone={activePhase?.academicType === "lecture" ? workload.academicCompleted : hoursDone} schedule={datedSchedule} workload={workload} />
+          </>}
+          {activePhase && view === "calendar" && <>
+            <WeekCalendar phase={activePhase} today={todayKey} progress={data.blocks} selectedDate={selectedDate} onSelectDate={selectDate} onOpenSession={openDiary}
+              schedule={datedSchedule} workload={selectedWorkload} onRest={(date) => {
+                setRestDraft({ id: uid(), date });
+                setView("academic");
+                window.scrollTo({ top: 0 });
+              }} />
+          </>}
+          {activePhase && ["focus", "calendar"].includes(view) && (
+              <WeeklySchedule
+                phase={activePhase}
+                selectedDate={scheduleDate} compact={view === "focus"}
+                onSelectDate={selectDate}
+                now={calendarToday}
+                schedule={datedSchedule}
+                status={calendarStatus}
+                progress={data.blocks}
+                onProgress={progressChange}
+                onEdit={openEditor}
+                onOpenSession={openDiary}
+                optionalNote={data.notes[scheduleDate] || ""}
+                onOptionalNote={optionalNoteChange}
+              />
+          )}
+          {activePhase && ["focus", "planning"].includes(view) && <>
+            {activePhase.availability && <RecommendationReview brief={view === "focus"} onReview={() => navigateView("planning")} phases={data.phases} key={activePhase.id} phase={activePhase} day={todayKey}
+              academicCalendar={data.academicCalendar} onCalendar={() => navigateView("academic")}
+              blocks={data.blocks} journal={data.journal} onDraft={phase => setWizard({
+                mode: "recommendation", phase, key: uid(), original: JSON.stringify(activePhase), day: todayKey
+              })} />}
+            {activePhase.academicType === "lecture" && <LectureOverview phase={activePhase} today={todayKey}
+              now={now} journal={data.journal} calendar={data.academicCalendar}
+              onReview={() => setWizard({ mode: "edit", phase: clone(activePhase), key: uid(), manageLectures: true, startLearning: true })}
+              schedule={datedSchedule} blocks={data.blocks} workload={selectedWorkload} onSelectDate={date => { selectDate(date); navigateView("calendar"); }}
+              onEdit={() => setWizard({ mode: "edit", phase: clone(activePhase), key: uid(), manageLectures: true })} />}
+          </>}
+          {activePhase && view === "calendar" && <>
+            {activePhase.availability && <details className="planning-details">
+              <summary>Weekly time and workload · week of {allocationWeek}</summary>
+              <TemplateDetails weekOnly phases={data.phases} phase={activePhase} from={allocationWeek} academicCalendar={data.academicCalendar} />
+            </details>}
+            <details className="allocation-details" key={allocationWeek} open={!!selectedWorkload.shortfalls?.length || !!selectedWorkload.conflicts?.length}>
+              <summary>Weekly allocation</summary>
+              <div className="side-stack">
+                <AllocationCard
+                  phase={phaseForWeek(activePhase, parseDate(allocationWeek))}
+                  completed={allocationCompletion.bySubject}
+                  weekStart={allocationWeek}
+                  workload={selectedWorkload}
+                />
+              </div>
+            </details>
+          </>}
+          <div className="collection-wrap" hidden={view !== "planning"}>
+            <Collections dirty={collectionDirty} key={JSON.stringify([activePhase?.id, collectionRevision])}
+              data={data} active={activePhase} today={todayKey} onApprove={saveCollection} />
           </div>
-          <aside className="workspace-audio" aria-label="Focus music">
+        </div>
+          <div hidden={view !== "music"}>
             <FocusShelf
               items={data.audioItems}
               onChange={(items) =>
@@ -897,8 +859,7 @@ export default function App() {
                 )
               }
             />
-          </aside>
-        </div>
+          </div>
       </Layout>
       {wizard && (
         <PhasePlanner

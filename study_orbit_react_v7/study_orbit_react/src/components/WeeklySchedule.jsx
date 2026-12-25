@@ -28,7 +28,7 @@ import {
 import { subjectOf, subjectName } from "../lib/planner.js";
 
 /** @brief Edit goals and completion for one dated occurrence of a study block. */
-function Session({ phase, date, slot, segment, status, progress, onProgress, onEdit, onOpenSession }) {
+function Session({ compact, phase, date, slot, segment, status, progress, onProgress, onEdit, onOpenSession }) {
   const subject = subjectOf(phase, slot.subjectId);
   const key = blockKey(phase.id, date, slot.id);
   const info = progress[key] || {};
@@ -53,7 +53,7 @@ function Session({ phase, date, slot, segment, status, progress, onProgress, onE
         <div className="session-top">
           <button className="session-subject" onClick={() => onOpenSession(slot.subjectId, {
             phaseId: phase.id, date: dateKey(date), slotId: slot.id, start: slot.start, end: slot.end,
-          })} aria-label={`Open study log for ${subject?.name || "session"}`}>
+          })} aria-label={`${slot.title || subjectName(phase, slot.subjectId)} · Open study log`}>
             {slot.title || subjectName(phase, slot.subjectId)}
           </button>
           {(slot.fixed || slot.protected) && (
@@ -70,6 +70,7 @@ function Session({ phase, date, slot, segment, status, progress, onProgress, onE
               "h weekly goal · " + (slot.end - slot.start) + " min in this window. " + practicePrompt(slot.activity || "study"))}
           </details>}
         {slot.calendarConflict && <strong className="academic-warning">Locked session conflicts with calendar availability</strong>}
+        {compact ? (info.goal && <span className="compact-goal">{info.goal}</span>) : <>
         <input
           className="session-goal"
           placeholder="Goal for this study block..."
@@ -86,6 +87,7 @@ function Session({ phase, date, slot, segment, status, progress, onProgress, onE
           <PencilLine size={12} /> Study log & next steps
         </button>
         {info.work && <p className="session-work-preview">{info.work}</p>}
+        </>}
       </div>
       <button
         className={`check-button ${info.done ? "is-done" : ""}`}
@@ -103,6 +105,7 @@ function Session({ phase, date, slot, segment, status, progress, onProgress, onE
 /** @brief Show chronological blocks and date-specific completion for a selected study day. */
 function WeeklySchedule({
   phase,
+  compact,
   selectedDate,
   onSelectDate,
   now,
@@ -126,16 +129,16 @@ function WeeklySchedule({
   const completed = slots.filter(({ date, slot }) =>
     progress[blockKey(phase.id, parseDate(date), slot.id)]?.done);
   function renderSession(segment) {
-    return <Session key={segment.date + "-" + segment.slot.id}
+    return <Session compact={compact} key={segment.date + "-" + segment.slot.id}
       phase={phase} slot={segment.slot} segment={segment} date={parseDate(segment.date)}
       status={status} progress={progress} onProgress={onProgress} onEdit={onEdit} onOpenSession={onOpenSession} />;
   }
   return (
-    <section className="panel section-panel weekly-schedule">
+    <section className={`weekly-schedule ${compact ? "today-schedule" : "panel section-panel"}`} aria-label={compact ? "Today’s sessions" : "Selected day"}>
+      {!compact && <>
       <div className="section-top">
         <div>
-          <span className="panel-overline">YOUR RHYTHM</span>
-          <h2>Weekly schedule</h2>
+          <h2>Day details</h2>
         </div>
         <div className="date-controls">
           <button
@@ -178,6 +181,7 @@ function WeeklySchedule({
           h marked complete
         </span>
       </div>
+      </>}
       {day.events.length > 0 && <ul className="academic-day-events">{day.events.map((event) =>
         <li key={event.id}>{event.title} · {EFFECTS[event.effect]}</li>)}</ul>}
       <div className="session-stack">
@@ -205,18 +209,15 @@ function WeeklySchedule({
           </div>
         )}
       </div>
-      <div className="optional-box">
-        <div className="optional-heading">
-          <span>AFTER HOURS</span>
-          <small>Completely optional</small>
-        </div>
-        <textarea
+      <details className="day-note" key={selectedDate} open={!!optionalNote}>
+        <summary>Evening note</summary>
+        <textarea aria-label="Evening note"
           value={optionalNote || ""}
           placeholder="An optional evening idea or reminder…"
           onChange={(e) => onOptionalNote(e.target.value)}
           rows={2}
         />
-      </div>
+      </details>
     </section>
   );
 }

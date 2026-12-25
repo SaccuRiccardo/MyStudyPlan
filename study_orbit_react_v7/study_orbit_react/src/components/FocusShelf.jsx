@@ -63,9 +63,9 @@ export default function FocusShelf({ items, onChange }) {
     <section className="panel section-panel focus-shelf">
       <div className="section-top">
         <div>
-          <span className="panel-overline">SOUNDTRACK</span>
+
           <h2>
-            <Headphones size={19} /> Focus Shelf
+            <Headphones size={19} /> Saved links
           </h2>
         </div>
         <button
@@ -89,9 +89,7 @@ export default function FocusShelf({ items, onChange }) {
           )}
         </button>
       </div>
-      <p className="card-desc">
-        Your favorite background music and study sessions. One click to listen.
-      </p>
+
       <div className="audio-list">
         {items.map((item) => (
           <div
@@ -143,7 +141,7 @@ export default function FocusShelf({ items, onChange }) {
         ))}
         {!items.length && (
           <p className="empty-small">
-            Save a YouTube video or focus music link to start your shelf.
+            Add a YouTube video, playlist or music link.
           </p>
         )}
       </div>
@@ -169,7 +167,7 @@ export default function FocusShelf({ items, onChange }) {
               placeholder="https://www.youtube.com/watch?v=..."
             />
           </label>
-          {error && <p className="form-error">{error}</p>}
+          {error && <p className="form-error" role="alert">{error}</p>}
           <button type="submit" className="primary-button">
             Save link
           </button>

@@ -58,6 +58,7 @@ with TemporaryDirectory(prefix="study-orbit-academic-browser-") as root, ExitSta
     api = base + "/api"
     assert page.request.put(api + "/state", data=state).ok
     page.goto(base)
+    page.get_by_role("button", name="Calendar", exact=True).click()
     week = page.get_by_role("region", name="Weekly timetable", exact=True)
     expect(week.get_by_role("group", name="Friday, 25 December 2026").get_by_role("button")).to_have_count(1)
     week.get_by_role("button", name="Friday 25 Dec").click()
@@ -71,7 +72,7 @@ with TemporaryDirectory(prefix="study-orbit-academic-browser-") as root, ExitSta
     page.get_by_label("Keep locked commitments and show conflicts").check()
     apply.click()
     expect(page.get_by_text("Academic calendar saved locally.")).to_be_visible()
-    page.get_by_role("button", name="Focus", exact=True).click()
+    page.get_by_role("button", name="Calendar", exact=True).click()
     expect(week.get_by_role("group", name="Friday, 25 December 2026").get_by_role("button")).to_have_count(0)
     expect(week.get_by_role("group", name="Saturday, 26 December 2026").get_by_text("Locked · Calendar conflict")).to_be_visible()
     page.get_by_role("button", name="Next calendar week", exact=True).click()
@@ -103,6 +104,7 @@ with TemporaryDirectory(prefix="study-orbit-academic-browser-") as root, ExitSta
     assert page.request.put(api + "/state", data=state).ok
     assert page.request.post(api + f"/backups/{backup['name']}/restore", data={}).ok
     page.reload()
+    page.get_by_role("button", name="Calendar", exact=True).click()
     page.get_by_role("button", name="Academic Calendar", exact=True).click()
     expect(page.get_by_text("Travel day · 2027-01-08 · Limit available hours", exact=True)).to_be_visible()
     assert not errors, errors

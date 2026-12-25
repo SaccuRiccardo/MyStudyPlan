@@ -1,0 +1,125 @@
+/* One workspace navigation, with the same destinations on small screens. */
+.orbit-shell {
+  display: grid;
+  grid-template-columns: 215px minmax(0, 1fr);
+  min-height: 100dvh;
+}
+.orbit-rail {
+  background: var(--sidebar);
+  border-inline-end: 1px solid var(--line);
+  padding: 26px 15px;
+  position: sticky;
+  top: 0;
+  height: 100dvh;
+  overflow-y: auto;
+}
+.orbit-rail .brand { margin: 0 10px 32px; }
+.orbit-nav button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 44px;
+  border-radius: var(--control-radius);
+  background: transparent;
+  color: var(--muted);
+  font-weight: 550;
+  padding: 10px 14px;
+  margin-block: 3px;
+}
+.orbit-nav button:hover { background: var(--card-muted); color: var(--text); }
+.orbit-nav button.active { background: var(--accent-soft); color: var(--accent-dark); font-weight: 750; }
+.orbit-page {
+  width: min(100%, 980px);
+  margin-inline: auto;
+  min-width: 0;
+  padding: 32px clamp(22px, 4vw, 56px) 48px;
+  overflow-wrap: anywhere;
+}
+.view-calendar,.view-slides,.view-tools { width: min(100%, 1520px); padding-inline: clamp(18px, 2.4vw, 40px); }
+.orbit-heading,.orbit-heading > div,.utility-row,.upcoming-line,.session-overview,.review-link {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+}
+.orbit-heading,.upcoming-line,.session-overview,.review-link { justify-content: space-between; }
+.orbit-heading { margin-bottom: 22px; }
+.orbit-heading > div { min-width: 0; align-items: baseline; }
+.orbit-heading h1 { font-size: 26px; margin: 0; }
+.orbit-heading .phase-context { border-inline-start: 1px solid var(--field-border); padding-inline-start: 14px; }
+.orbit-heading .save-indicator { white-space: normal; color: var(--muted); padding: 0; }
+.orbit-heading .save-indicator.error { color: var(--danger); }
+.local-date { margin: -18px 0 22px; font-size: 13px; color: var(--muted); }
+.utility-row { margin-block: 16px; }
+.orbit-page .panel { box-shadow: none; }
+.workspace-page > .panel + .panel,.collection-wrap,.allocation-details { margin-top: 16px; }
+.phase-manager .phase-list { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(230px,100%),1fr)); }
+.phase-manager .phase-actions { display: flex; flex-wrap: wrap; }
+.phase-manager .phase-actions button { padding: 10px 15px; font-size: 13px; }
+.phase-manager .section-top { flex-wrap: wrap; align-items: center; }
+.phase-manager h2 { margin: 0; font-size: 18px; }
+.orbit-page .empty-dashboard { text-align: left; padding: 28px; }
+.empty-dashboard h2 { font-size: 23px; }
+.orbit-page .empty-dashboard p { margin: 8px 0 18px; }
+.orbit-page .text-button { min-height: 36px; font-size: 13px; }
+.orbit-page .text-button:hover { text-decoration: underline; }
+.orbit-page summary { cursor: pointer; }
+.orbit-page :is(.academic-fields, .academic-section) label { min-width: 0; max-width: 100%; }
+.academic-calendar :is(input, select) { min-width: 0; max-width: 100%; }
+
+/* Keep the subject, countdown, and study action together. */
+.view-focus .hero { padding: clamp(16px, 3vw, 32px); min-height: auto; }
+.hero::before { display: none; }
+.session-overview { gap: 16px; }
+.session-overview > div { min-width: 0; }
+.session-context { font-weight: 650; color: var(--muted); }
+.session-context i { display: inline-block; height: 10px; width: 10px; border-radius: 50%; margin-right: 8px; }
+.hero-title { margin: 8px 0 4px; font-size: 32px; }
+.hero .utility-row { margin: 22px 0 0; }
+.session-clock { font-size: 13px; color: var(--muted); }
+.session-clock .countdown { font-size: clamp(32px, 4vw, 48px); color: var(--text); font-weight: 650; letter-spacing: -.04em; line-height: 1.15; }
+.session-clock .progress-track { margin-top: 10px; }
+.focus-goal { margin: 12px 0 0; white-space: pre-wrap; }
+.upcoming-line { border-top: 1px solid var(--line); margin-top: 18px; padding-top: 12px; color: var(--muted); }
+.upcoming-line .text-button { white-space: normal; overflow-wrap: anywhere; text-align: left; }
+.day-summary { border-top: 0; padding: 20px 4px; gap: 12px 42px; }
+.day-summary strong { font-size: 15px; }
+.today-schedule .session-stack { gap: 0; }
+.today-schedule .session {
+  border: none;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
+  padding: 12px 4px;
+  align-items: center;
+}
+.today-schedule .subject-color { align-self: stretch; }
+.today-schedule .session.active { background: var(--accent-soft); }
+.today-schedule .compact-goal { color: var(--muted); font-size: 13px; }
+.today-schedule .check-button { border-color: var(--field-border); }
+.day-note summary,.allocation-details > summary { padding-block: 14px; color: var(--accent); font-weight: 650; }
+.day-note textarea { width: 100%; padding: 10px; border-radius: var(--control-radius); border: 1px solid var(--field-border); background: var(--card); color: var(--text); }
+.review-link { width: 100%; padding: 12px 0; text-align: left; background: transparent; color: var(--muted); }
+.review-link strong { color: var(--accent); }
+@media (min-width: 851px) {
+  #more-sections button:nth-child(3) { margin-top: 26px; }
+  #more-sections button:last-child { margin-top: 26px; }
+}
+@media (max-width: 850px) {
+  .orbit-shell { display: block; }
+  .orbit-rail { position: static; height: auto; padding: 6px; border: 0; border-bottom: 1px solid var(--line); }
+  .orbit-rail .brand { display: none; }
+  .orbit-nav { display: grid; grid-template-columns: 1fr 1.1fr 1.3fr 1fr .85fr; }
+  .orbit-nav button { flex-direction: column; font-size: clamp(11px, 2.8vw, 13px); padding: 6px 0; gap: 4px; margin: 0; }
+  #more-sections:not([hidden]) { display: grid; grid-column: 1/-1; grid-template-columns: repeat(3, 1fr); gap: 4px; padding-top: 8px; }
+  .orbit-page { padding: 20px 14px 36px; }
+  .orbit-heading h1 { font-size: 22px; }
+  .orbit-heading { gap: 6px; margin-bottom: 16px; }
+  .local-date { margin: -12px 0 16px; }
+  .hero-title { font-size: 26px; }
+  .day-summary { gap: 14px 24px; }
+  .session-clock { flex-grow: 1; max-width: 230px; }
+  .session-clock .countdown { font-size: 35px; }
+  .hero .utility-row { gap: 4px 10px; }
+}

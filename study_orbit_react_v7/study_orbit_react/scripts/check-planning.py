@@ -55,9 +55,14 @@ with tempfile.TemporaryDirectory() as root, ExitStack() as cleanup:
     def fits():
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
 
+    def more_section(name):
+        click("More")
+        click(name)
+
     click("Create a phase")
+    page.get_by_text("Independent Study Period", exact=True).click()
     assert page.locator(".step-heading h3:focus").count() == 1
-    assert page.locator(".app-shell").evaluate("el => el.inert")
+    assert page.locator(".orbit-shell").evaluate("el => el.inert")
     for width, height in [(320, 640), (844, 390)]:
         page.set_viewport_size({"width": width, "height": height})
         fits()
@@ -85,6 +90,7 @@ with tempfile.TemporaryDirectory() as root, ExitStack() as cleanup:
     assert page.locator(".planner-dialog").get_by_label("Monday window 2 start", exact=True).evaluate("el => el === document.activeElement")
     page.locator(".planner-dialog").get_by_label("Monday window 2 end", exact=True).fill("11:00")
     assert lane.get_by_role("button", name="Edit unavailable window, Monday 10:00–11:00").count() == 1
+    page.get_by_text("Study presets and notes").click()
     click("Start with 3 + 2 + 2")
     click("Continue")
     for subject in ("Algebra", "History"):
@@ -118,6 +124,10 @@ with tempfile.TemporaryDirectory() as root, ExitStack() as cleanup:
     saved()
 
     # The mobile agenda and desktop grid represent the same dated occurrences.
+    assert page.locator(".hero").is_visible()
+    assert not page.locator("#timetable, .phase-actions, .focus-shelf").filter(visible=True).count()
+    click("Calendar")
+    assert page.locator("h1:focus").inner_text() == "Calendar"
     calendar = page.locator("#timetable")
     cells = calendar.locator(".calendar-session")
     count = cells.count()
@@ -137,24 +147,28 @@ with tempfile.TemporaryDirectory() as root, ExitStack() as cleanup:
     click("Show agenda")
     page.set_viewport_size({"width": 1280, "height": 800})
     page.locator(".week-calendar-grid").wait_for()
+    click("Settings")
     page.get_by_role("button", name="Backups", exact=True).focus()
     page.keyboard.press("Enter")
     page.locator(".backup-dialog").wait_for()
     page.keyboard.press("Shift+Tab")
     assert page.locator(".backup-dialog :focus").count() == 1
     page.keyboard.press("Escape")
-    assert page.locator(".header-actions button:focus").inner_text() == "Backups"
+    assert page.locator(".utility-row button:focus").inner_text() == "Backups"
 
     # Simulate the approach of an exam without modifying accepted goals.
     page.clock.set_fixed_time("2027-01-05T01:00:00Z")
     page.reload()
+    click("Planning")
     click("Preview timetable")
     page.get_by_role("heading", name="Timetable preview").wait_for()
     click("Dismiss")
     page.clock.set_fixed_time("2026-12-24T01:00:00Z")
     page.reload()
-    click("Toggle light / dark theme")
+    click("Settings")
+    click("Dark theme")
     page.set_viewport_size({"width": 390, "height": 844})
+    more_section("Planning")
     page.get_by_text("Plan a phase collection").click()
     fill("Collection name", "Finals")
     assert page.get_by_label("Effort for Algebra").input_value() == "8"
@@ -169,29 +183,37 @@ with tempfile.TemporaryDirectory() as root, ExitStack() as cleanup:
     assert "Spring" in selected.inner_text()
     page.locator(".phase-filter").select_option(label="Finals")
     page.get_by_role("button", name="Select today’s phase").click()
+    more_section("Planning")
     assert "Review week" in selected.inner_text()
     page.locator(".phase-choice").last.click()
     saved()
+    more_section("Planning")
     last = selected.inner_text()
     page.reload()
+    more_section("Planning")
     assert selected.inner_text() == last
     page.locator(".phase-filter").select_option(label="Standalone phases")
     page.locator(".phase-choice").first.click()
     saved()
     page.reload()
+    more_section("Planning")
     assert "Spring" in selected.inner_text()
     fits()
 
+    more_section("Settings")
     click("Backups")
     page.locator(".backup-dialog").get_by_role("button", name="Save State").click()
     page.locator(".backup-entry").first.wait_for()
     click("Close backups")
+    more_section("Planning")
     page.get_by_role("button", name="Select today’s phase").click()
     saved()
+    more_section("Settings")
     click("Backups")
     page.once("dialog", lambda dialog: dialog.accept())
     page.locator(".backup-entry button").first.click()
     page.locator(".backup-dialog").wait_for(state="hidden")
+    more_section("Planning")
     assert "Spring" in selected.inner_text()
     # Discard an edited duplicate. Neither the accepted plan nor its preferences change.
     api = "http://127.0.0.1:8766/api/state"
@@ -210,6 +232,7 @@ with tempfile.TemporaryDirectory() as root, ExitStack() as cleanup:
     state["phase"] = group[1]["id"]
     assert page.request.put(api, data=state).ok
     page.reload()
+    click("Calendar")
     page.get_by_text("Weekly time and workload ·", exact=False).click()
     page.get_by_text("Daily workload and deadlines", exact=False).click()
     page.get_by_text("Quiz · 2026-12-27 · 0 min on time · 120 min short", exact=False).wait_for()
@@ -228,6 +251,7 @@ with tempfile.TemporaryDirectory() as root, ExitStack() as cleanup:
     state["phase"] = phase["id"]
     assert page.request.put(api, data=state).ok
     page.reload()
+    click("Calendar")
     grouped = calendar.locator('.calendar-session[aria-haspopup="dialog"]')
     grouped.wait_for()
     assert cells.count() == 3 and grouped.count() == 1
@@ -249,7 +273,9 @@ with tempfile.TemporaryDirectory() as root, ExitStack() as cleanup:
     touch = browser.new_page(viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True, timezone_id="UTC")
     touch.on("pageerror", lambda error: errors.append(str(error)))
     touch.goto("http://127.0.0.1:5173")
-    touch.get_by_role("button", name="Create a phase", exact=True).tap()
+    for label in ("More", "Planning", "Create a phase"):
+        touch.get_by_role("button", name=label, exact=True).tap()
+    touch.get_by_text("Independent Study Period", exact=True).tap()
     touch.locator(".availability-calendar-scroll").scroll_into_view_if_needed()
     box = touch.locator('.availability-lane[data-day="0"]').bounding_box()
     touch.touchscreen.tap(box["x"] + box["width"] / 2, box["y"] + 68)

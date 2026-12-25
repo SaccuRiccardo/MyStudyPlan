@@ -25,16 +25,17 @@ with tempfile.TemporaryDirectory() as root, ExitStack() as stack:
         page=browser.new_page(); page.on('pageerror',lambda e: print(e));page.set_default_timeout(8000)
         page.goto('http://127.0.0.1:5173')
         def click(label): page.get_by_role('button',name=label,exact=True).click()
+        click('Planning')
         click('Preview timetable');page.get_by_role('heading',name='Timetable preview').wait_for()
-        click('Dismiss');page.reload();page.get_by_text('Recommendation dismissed.').wait_for()
-        click('Recalculate recommendations');click('Reject');page.reload();page.get_by_text('Recommendation rejected.').wait_for()
+        click('Dismiss');page.reload();click('Planning');page.get_by_text('Recommendation dismissed.').wait_for()
+        click('Recalculate recommendations');click('Reject');page.reload();click('Planning');page.get_by_text('Recommendation rejected.').wait_for()
         click('Recalculate recommendations');click('Accept hours into draft');page.get_by_role('button',name='Save phase').wait_for()
         assert req(api)['phases'][0]['targetHours']=={'a':1}
-        page.reload();page.get_by_text('Suggested hours accepted into a draft.').wait_for()
+        page.reload();click('Planning');page.get_by_text('Suggested hours accepted into a draft.').wait_for()
         click('Recalculate recommendations');click('Accept hours into draft');click('Save phase')
         for i in range(40):
             if req(api)['phases'][0]['targetHours']=={'a':3}:break
             time.sleep(.1)
         assert req(api)['phases'][0]['targetHours']=={'a':3}
-        page.reload();page.get_by_text('No meaningful allocation change.').wait_for()
+        page.reload();click('Planning');page.get_by_text('No meaningful allocation change.').wait_for()
         print('Chromium verified preview, dismiss, reject, draft, explicit save and reload against isolated file API')

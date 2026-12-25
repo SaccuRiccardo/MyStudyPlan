@@ -10,7 +10,7 @@ function read(key) {
   try { return JSON.parse(localStorage.getItem(key)); } catch { return null; }
 }
 
-export default function RecommendationReview({ phases, phase, day, blocks, journal, onDraft, academicCalendar, onCalendar }) {
+export default function RecommendationReview({ brief, onReview, phases, phase, day, blocks, journal, onDraft, academicCalendar, onCalendar }) {
   const key = "study-orbit:recommendation:v1:" + phase.id;
   const [revision, refresh] = useState(0);
   const [preview, setPreview] = useState(null);
@@ -57,6 +57,12 @@ export default function RecommendationReview({ phases, phase, day, blocks, journ
   useEffect(() => {
     if (candidate) previewTitle.current?.focus();
   }, [candidate]);
+  if (brief) return <>
+    {storageError && <p role="alert">This browser could not save your review decision.</p>}
+    {status === "pending" && <button className="review-link" onClick={onReview}>
+      {report.reasons[0]?.message || "Review your weekly goals"} <strong>Review plan →</strong>
+    </button>}
+  </>;
   return <section className={`panel recommendation-review ${status === "pending" ? "pending" : "resolved"}`} aria-label="Study plan recommendations">
     <h2>Study plan recommendations</h2>
     {dated && <details className="planning-details">
