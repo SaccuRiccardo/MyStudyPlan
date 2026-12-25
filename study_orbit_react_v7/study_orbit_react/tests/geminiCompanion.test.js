@@ -32,7 +32,7 @@ test("only the top-level local reader can request a draft in the extension's own
     },
   } });
   const sender = { url: "http://127.0.0.1:5173/", frameId: 0, tab: { id: 1 } };
-  const draft = { type: "orbit-draft", text: "Question", popup: true };
+  const draft = { type: "orbit-draft", provider: "Gemini", text: "Question", popup: true };
   for (const invalid of [{ frameId: 3 }, { url: "http://localhost:8766" }, { url: "https://gemini.google.com" }])
     assert.equal(receive(draft, { ...sender, ...invalid }), undefined);
   assert.equal(await receive(draft, sender), "filled");
@@ -44,14 +44,14 @@ test("only the top-level local reader can request a draft in the extension's own
 test("Gemini insertion preserves previous drafts and reports an unavailable or unresponsive editor", async () => {
   const field = { value: "my draft", getClientRects: () => [1], focus() {}, querySelector: () => null };
   let visible = true, acceptsText = false;
-  const receive = listener("gemini", { document: {
+  const receive = listener("gemini", { location: { hostname: "gemini.google.com" }, document: {
     querySelectorAll: () => visible ? [field] : [],
     execCommand(command, _, text) {
       assert.equal(command, "insertText");
       if (acceptsText) field.value = text;
     },
   } });
-  const message = { type: "orbit-fill", text: "x < y\nExplain." };
+  const message = { type: "orbit-fill", provider: "Gemini", text: "x < y\nExplain." };
   assert.equal(await receive(message), "occupied");
   assert.equal(field.value, "my draft");
   field.value = "";
@@ -61,4 +61,15 @@ test("Gemini insertion preserves previous drafts and reports an unavailable or u
   assert.equal(field.value, message.text);
   visible = false;
   assert.equal(await receive(message), "unavailable");
+});
+
+test("ChatGPT targets its own composer and ignores Gemini requests", async () => {
+  const field = { value: "", getClientRects: () => [1], focus() {}, querySelector: () => null };
+  const receive = listener("gemini", { location: { hostname: "chatgpt.com" }, document: {
+    querySelectorAll(selector) { assert.match(selector, /#prompt-textarea/); return [field]; },
+    execCommand(command, _, text) { field.value = text; return true; },
+  } });
+  assert.equal(await receive({ type: "orbit-ready", provider: "Gemini" }), false);
+  assert.equal(await receive({ type: "orbit-fill", provider: "ChatGPT", text: "My question" }), "filled");
+  assert.equal(field.value, "My question");
 });

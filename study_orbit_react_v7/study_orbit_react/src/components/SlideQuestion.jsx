@@ -14,10 +14,10 @@ const chats = [
   ["Perplexity", "https://www.perplexity.ai/"],
 ];
 const draftResults = {
-  occupied: "Gemini already has a draft. Send or clear it first, or copy your prompt here.",
-  unavailable: "Gemini’s editor wasn’t ready. Check sign-in and extension access, then copy your prompt here.",
-  check: "Check the text in Gemini. The full prompt could not be verified.",
-  failed: "The extension couldn’t fill Gemini. Copy your prompt and paste it into the chat.",
+  occupied: "The chat already has a draft. Send or clear it first.",
+  unavailable: "Sign in and allow extension access on the chat site, then try again.",
+  check: "Check the draft in your chat.",
+  failed: "Reload the reader and chat, then try again.",
 };
 const preference = "study-orbit:slides:chat";
 
@@ -37,15 +37,19 @@ export default function SlideQuestion({ pdf, page, selection, name, url, onClose
   const [smallWindow, setSmallWindow] = useState(() => {
     try { return localStorage.getItem(preference + ":window") !== "false"; } catch { return true; }
   });
-  const detected = () => document.documentElement.dataset.orbitGemini === "1";
+  const detected = () => document.documentElement.dataset.orbitChatCompanion === "1" ? "current"
+    : document.documentElement.dataset.orbitGemini === "1" ? "legacy" : "missing";
   const [connected, setConnected] = useState(detected);
   useEffect(() => {
     const observer = new MutationObserver(() => setConnected(detected()));
-    observer.observe(document.documentElement, { attributes: true, attributeFilter: ["data-orbit-gemini"] });
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ["data-orbit-chat-companion", "data-orbit-gemini"] });
     setConnected(detected());
     return () => observer.disconnect();
   }, []);
-  const companion = chat === "Gemini" && connected;
+  const supportsFill = chat === "Gemini" || chat === "ChatGPT";
+  const legacy = connected === "legacy" && chat === "Gemini";
+  const companion = supportsFill && (connected === "current" || legacy);
+  const [setupOpen, setSetupOpen] = useState(false);
   const [source, setSource] = useState(selection ? "selection" : "page");
   const [excerpt, setExcerpt] = useState(selection?.text || "");
   const [text, setText] = useState(null);
@@ -162,19 +166,20 @@ export default function SlideQuestion({ pdf, page, selection, name, url, onClose
         Open chat in a small window
       </label>
     </fieldset>
-    {companion && <p>Review in Gemini before sending.</p>}
-    {chat === "Gemini" && !companion && <>
-      <p role="status">Companion disconnected. Allow access to this site and gemini.google.com, then reload.</p>
-      <CompanionInstall />
+    {companion && <p>Review in {chat} before sending.</p>}
+    {supportsFill && !companion && <>
+      <p role="status">{connected === "legacy" ? "Update Companion for ChatGPT." : "Enable Companion on this site."} Allow access to {new URL(href).hostname}.</p>
+      <CompanionInstall open={setupOpen} setOpen={setSetupOpen} />
     </>}
     <footer>
       <button type="button" className="secondary-button" disabled={!canCopy}
         onClick={() => copy(false)}><Copy size={15} /> Copy prompt</button>
-      {companion ? <button type="button" className="primary-button" ref={draftButton}
-        disabled={!canCopy || filling} data-gemini-prompt={prompt} data-popup={smallWindow}
-        onClick={() => { setFilling(true); setStatus(""); setManual(false); }}>
-        <ExternalLink size={15} /> {filling ? "Opening Gemini…" : "Fill Gemini draft"}
-      </button> : chat !== "Gemini" && <button type="button" className="primary-button" disabled={!canCopy}
+      {supportsFill ? <button type="button" className="primary-button" ref={draftButton}
+        disabled={(companion && !canCopy) || filling} data-gemini-prompt={legacy ? prompt : undefined}
+        data-chat-prompt={connected === "current" ? prompt : undefined} data-provider={chat} data-popup={smallWindow}
+        onClick={() => { if (!companion) { setSetupOpen(true); return; } setFilling(true); setStatus(""); setManual(false); }}>
+        <ExternalLink size={15} /> {filling ? "Opening…" : `Fill ${chat} draft`}
+      </button> : <button type="button" className="primary-button" disabled={!canCopy}
         onClick={() => copy(true)}><ExternalLink size={15} /> Copy &amp; open {chat}</button>}
     </footer>
     <div role="status">{status && <p>{status} <a href={href} target="_blank" rel="noopener noreferrer">Open {chat}</a></p>}</div>

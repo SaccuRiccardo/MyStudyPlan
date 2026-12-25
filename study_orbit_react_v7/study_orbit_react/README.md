@@ -157,8 +157,8 @@ window. Paste and send when ready. The browser remembers the provider and window
 preference. It may open a tab or prevent window reuse. **Copy prompt** also works
 with any other chat.
 
-With the optional [Gemini Companion](../../GEMINI_COMPANION.md), **Fill Gemini
-draft** shares the prompt with the Gemini website for review. Press Send there
+With [Chat Companion](../../GEMINI_COMPANION.md), choose **Fill Gemini draft**
+or **Fill ChatGPT draft** to review your prompt on the selected site. Press Send there
 when ready. Attachments always require manual selection.
 
 For an always-on-top view, use **Float slide** in browsers that support Document

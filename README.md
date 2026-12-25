@@ -171,12 +171,12 @@ the PDF files. If you move the folder or use another computer, save its new path
 Keep your own backup of the slide files. **Open PDF in new tab** provides browser
 printing, downloads and a fallback for protected documents.
 
-### Use Gemini alongside a PDF
+### Ask about a PDF
 
-Choose **Ask AI → Gemini** in the reader. Without the extension, **Copy & open**
-lets you paste the prompt yourself. For automatic insertion, use the optional
-[Gemini Companion](GEMINI_COMPANION.md) for Firefox on Linux or Safari on macOS.
-It opens the Gemini website and fills a draft for review. Attach files manually.
+In **Slides → Ask AI**, select **Gemini** or **ChatGPT**, then **Fill Gemini draft**
+or **Fill ChatGPT draft**. Fill opens setup if the companion needs access.
+Review your draft in the chat and attach any files before sending.
+[Extension setup](GEMINI_COMPANION.md)
 
 The built-in white, brown, pink and rain-like background sounds are generated
 procedurally on your device. The app does not bundle music recordings or sampled

@@ -1,6 +1,9 @@
-// Restrict insertion to a visible Gemini composer. Never press Send or replace a draft.
-function composer() {
+// Restrict insertion to the selected chat composer. Never press Send or replace a draft.
+function composer(provider) {
+  const host = location.hostname;
+  if ((provider === "ChatGPT" && host !== "chatgpt.com") || (provider === "Gemini" && host !== "gemini.google.com")) return;
   const candidates = document.querySelectorAll(
+    provider === "ChatGPT" ? '#prompt-textarea[contenteditable="true"], textarea#prompt-textarea' :
     'rich-textarea .ql-editor[contenteditable="true"], rich-textarea [role="textbox"][contenteditable="true"], rich-textarea textarea, .ql-editor.textarea[contenteditable="true"], [data-placeholder][contenteditable="true"][role="textbox"]'
   );
   return [...candidates].find(field => field.getClientRects().length && !field.disabled && !field.readOnly);
@@ -31,8 +34,8 @@ function insert(field, text) {
 }
 
 browser.runtime.onMessage.addListener(message => {
-  if (message.type === "orbit-ready") return Promise.resolve(!!composer());
+  if (message.type === "orbit-ready") return Promise.resolve(!!composer(message.provider));
   if (message.type !== "orbit-fill") return;
-  const field = composer();
+  const field = composer(message.provider);
   return Promise.resolve(field ? insert(field, message.text) : "unavailable");
 });

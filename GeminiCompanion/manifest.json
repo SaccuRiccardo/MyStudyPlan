@@ -1,18 +1,37 @@
 {
   "manifest_version": 3,
-  "name": "Study Orbit – Gemini drafts",
-  "description": "Fill a Gemini draft from the local Study Orbit reader when you choose Fill Gemini draft.",
-  "version": "1.0.1",
-  "background": { "scripts": ["background.js"] },
-  "host_permissions": ["https://gemini.google.com/*"],
+  "name": "Study Orbit \u2013 Chat Companion",
+  "description": "Fill Gemini and ChatGPT drafts from your slides.",
+  "version": "1.1.0",
+  "background": {
+    "scripts": [
+      "background.js"
+    ]
+  },
+  "host_permissions": [
+    "http://127.0.0.1/*",
+    "http://localhost/*",
+    "https://gemini.google.com/*",
+    "https://chatgpt.com/*"
+  ],
   "content_scripts": [
     {
-      "matches": ["http://127.0.0.1/*", "http://localhost/*"],
-      "js": ["reader.js"]
+      "matches": [
+        "http://127.0.0.1/*",
+        "http://localhost/*"
+      ],
+      "js": [
+        "reader.js"
+      ]
     },
     {
-      "matches": ["https://gemini.google.com/*"],
-      "js": ["gemini.js"]
+      "matches": [
+        "https://gemini.google.com/*",
+        "https://chatgpt.com/*"
+      ],
+      "js": [
+        "gemini.js"
+      ]
     }
   ]
 }
