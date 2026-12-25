@@ -155,7 +155,11 @@ in the chat.
 **Copy & open** copies the prompt and opens your preferred chat in a small
 window. Paste and send when ready. The browser remembers the provider and window
 preference. It may open a tab or prevent window reuse. **Copy prompt** also works
-with any other chat. Study Orbit never submits your prompt or files to a provider.
+with any other chat.
+
+With the optional [Gemini Companion](../../GEMINI_COMPANION.md), **Fill Gemini
+draft** shares the prompt with the Gemini website for review. Press Send there
+when ready. Attachments always require manual selection.
 
 For an always-on-top view, use **Float slide** in browsers that support Document
 Picture-in-Picture. The floating slide follows page changes in the reader.

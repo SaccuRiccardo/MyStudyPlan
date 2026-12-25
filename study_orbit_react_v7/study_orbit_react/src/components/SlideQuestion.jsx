@@ -12,6 +12,12 @@ const chats = [
   ["Copilot", "https://copilot.microsoft.com/"],
   ["Perplexity", "https://www.perplexity.ai/"],
 ];
+const draftResults = {
+  occupied: "Gemini already has a draft. Send or clear it first, or copy your prompt here.",
+  unavailable: "Gemini’s editor wasn’t ready. Check sign-in and extension access, then copy your prompt here.",
+  check: "Check the text in Gemini. The full prompt could not be verified.",
+  failed: "The extension couldn’t fill Gemini. Copy your prompt and paste it into the chat.",
+};
 const preference = "study-orbit:slides:chat";
 
 function preferredChat() {
@@ -24,10 +30,13 @@ function preferredChat() {
 export default function SlideQuestion({ pdf, page, selection, name, url, onClose }) {
   const dialog = useRef(null);
   const title = useId();
+  const draftButton = useRef(null);
+  const [filling, setFilling] = useState(false);
   const [[chat, href], setChat] = useState(preferredChat);
   const [smallWindow, setSmallWindow] = useState(() => {
     try { return localStorage.getItem(preference + ":window") !== "false"; } catch { return true; }
   });
+  const companion = chat === "Gemini" && document.documentElement.dataset.orbitGemini === "1";
   const [source, setSource] = useState(selection ? "selection" : "page");
   const [excerpt, setExcerpt] = useState(selection?.text || "");
   const [text, setText] = useState(null);
@@ -55,20 +64,43 @@ export default function SlideQuestion({ pdf, page, selection, name, url, onClose
     return () => { active = false; };
   }, [pdf, page]);
 
+  useEffect(() => {
+    const button = draftButton.current;
+    if (!button || !companion) return;
+    const finish = event => {
+      setFilling(false);
+      if (event.detail === "filled") onClose();
+      else setStatus(draftResults[event.detail] || draftResults.failed);
+    };
+    button.addEventListener("orbit-draft-result", finish);
+    return () => button.removeEventListener("orbit-draft-result", finish);
+  }, [companion, onClose]);
+
+  useEffect(() => {
+    if (!filling) return;
+    const timer = setTimeout(() => { setFilling(false); setStatus(draftResults.failed); }, 15000);
+    return () => clearTimeout(timer);
+  }, [filling]);
+
   async function copy(open) {
+    // Safari can drop user activation across an await. Start both operations
+    // directly in the click handler, even if clipboard permission is missing.
+    let writing;
+    try { writing = navigator.clipboard?.writeText?.(prompt); } catch { /* Offer manual copy below. */ }
+    if (open && !smallWindow) window.open(href, "_blank", "noopener,noreferrer");
+    const opened = open && smallWindow && openChatWindow(href);
     try {
-      await navigator.clipboard.writeText(prompt);
+      if (!writing) throw new Error("Clipboard unavailable");
+      await writing;
     } catch {
       setManual(true);
       setStatus("Clipboard access is unavailable. Copy the selected prompt manually.");
       return;
     }
     setManual(false);
-    setStatus("Prompt copied. Paste it into your chat." + (attachment ? " Attach the file before sending." : ""));
-    if (!open || !dialog.current) return;
-    if (!smallWindow) window.open(href, "_blank", "noopener,noreferrer");
-    else if (openChatWindow(href)) onClose();
-    else setStatus("Prompt copied. The chat window was blocked. Use the link to open a tab.");
+    if (opened) onClose();
+    else if (open && smallWindow) setStatus("Prompt copied. The chat window was blocked. Use the link to open a tab.");
+    else setStatus("Prompt copied. Paste it into your chat." + (attachment ? " Attach the file before sending." : ""));
   }
 
   return <dialog className="slide-question" ref={dialog} aria-labelledby={title} onCancel={onClose}
@@ -78,53 +110,65 @@ export default function SlideQuestion({ pdf, page, selection, name, url, onClose
       <h2 id={title}>Ask AI about {location}</h2>
       <button type="button" className="icon-button" aria-label="Close question" onClick={onClose}><X size={18} /></button>
     </header>
-    <div className="slide-question-options">
-      <label>Use
-        <select value={source} onChange={event => setSource(event.target.value)}>
-          {selection && <option value="selection">Selected text</option>}
-          <option value="page">Page {page} text</option>
-          <option value="image">Page {page} image</option>
-          <option value="pdf">Whole PDF</option>
-        </select>
+    <fieldset disabled={filling}>
+      <div className="slide-question-options">
+        <label>Use
+          <select value={source} onChange={event => setSource(event.target.value)}>
+            {selection && <option value="selection">Selected text</option>}
+            <option value="page">Page {page} text</option>
+            <option value="image">Page {page} image</option>
+            <option value="pdf">Whole PDF</option>
+          </select>
+        </label>
+        <label>Open in
+          <select value={chat} onChange={event => {
+            const value = event.target.value;
+            setChat(chats.find(([name]) => name === value));
+            try { localStorage.setItem(preference, value); } catch { /* Optional preference. */ }
+          }}>
+            {chats.map(([name]) => <option key={name}>{name}</option>)}
+          </select>
+        </label>
+      </div>
+      {source === "pdf" ? <div className="slide-attachment">
+        <a href={url} download={name}><Download size={15} /> Download PDF</a>
+        <p>Attach <strong>{name}</strong> in your chat. The prompt will point to page {page}.</p>
+      </div> : source === "image" ? <div className="slide-attachment">
+        <SlideImage pdf={pdf} page={page} download />
+        <p>Attach the PNG in your chat to include diagrams and formulas.</p>
+      </div> : <label>Slide text
+        <textarea rows={5} disabled={loading} value={context ?? ""}
+          placeholder={loading ? "Reading the slide…" : "Paste text here or choose the page image for a scan or diagram."}
+          onChange={event => (source === "selection" ? setExcerpt : setText)(event.target.value)} />
+      </label>}
+      <label>Your question
+        <textarea rows={2} value={question} onChange={event => setQuestion(event.target.value)}
+          placeholder={defaultQuestion} />
       </label>
-      <label>Open in
-        <select value={chat} onChange={event => {
-          const value = event.target.value;
-          setChat(chats.find(([name]) => name === value));
-          try { localStorage.setItem(preference, value); } catch { /* Optional preference. */ }
-        }}>
-          {chats.map(([name]) => <option key={name}>{name}</option>)}
-        </select>
+      <label className="slide-chat-window">
+        <input type="checkbox" checked={smallWindow} onChange={event => {
+          setSmallWindow(event.target.checked);
+          try { localStorage.setItem(preference + ":window", String(event.target.checked)); } catch { /* Optional preference. */ }
+        }} />
+        Open chat in a small window
       </label>
-    </div>
-    {source === "pdf" ? <div className="slide-attachment">
-      <a href={url} download={name}><Download size={15} /> Download PDF</a>
-      <p>Attach <strong>{name}</strong> in your chat. The prompt will point to page {page}.</p>
-    </div> : source === "image" ? <div className="slide-attachment">
-      <SlideImage pdf={pdf} page={page} download />
-      <p>Attach the PNG in your chat to include diagrams and formulas.</p>
-    </div> : <label>Slide text
-      <textarea rows={5} disabled={loading} value={context ?? ""}
-        placeholder={loading ? "Reading the slide…" : "Paste text here or choose the page image for a scan or diagram."}
-        onChange={event => (source === "selection" ? setExcerpt : setText)(event.target.value)} />
-    </label>}
-    <label>Your question
-      <textarea rows={2} value={question} onChange={event => setQuestion(event.target.value)}
-        placeholder={defaultQuestion} />
-    </label>
-    <label className="slide-chat-window">
-      <input type="checkbox" checked={smallWindow} onChange={event => {
-        setSmallWindow(event.target.checked);
-        try { localStorage.setItem(preference + ":window", String(event.target.checked)); } catch { /* Optional preference. */ }
-      }} />
-      Open chat in a small window
-    </label>
-    <p>Paste the prompt in your chat. Nothing is sent automatically.</p>
+    </fieldset>
+    {companion ? <p>Fill shares the prompt with Gemini as a draft. Review it{attachment ? " and attach the file" : ""} before pressing Send.</p>
+      : <p>Paste the prompt in your chat. Nothing is sent automatically.</p>}
+    {chat === "Gemini" && <details>
+      <summary>Keep Gemini beside your slides</summary>
+      <p>On macOS, tile the Safari windows side by side using the green window button. On Linux, use the window menu’s Always on Top option if available.</p>
+      {!companion && <p>For automatic text insertion, install the optional GeminiCompanion extension from the project folder and reload Study Orbit.</p>}
+    </details>}
     <footer>
       <button type="button" className="secondary-button" disabled={!canCopy}
         onClick={() => copy(false)}><Copy size={15} /> Copy prompt</button>
-      <button type="button" className="primary-button" disabled={!canCopy}
-        onClick={() => copy(true)}><ExternalLink size={15} /> Copy &amp; open {chat}</button>
+      {companion ? <button type="button" className="primary-button" ref={draftButton}
+        disabled={!canCopy || filling} data-gemini-prompt={prompt} data-popup={smallWindow}
+        onClick={() => { setFilling(true); setStatus(""); setManual(false); }}>
+        <ExternalLink size={15} /> {filling ? "Opening Gemini…" : "Fill Gemini draft"}
+      </button> : <button type="button" className="primary-button" disabled={!canCopy}
+        onClick={() => copy(true)}><ExternalLink size={15} /> Copy &amp; open {chat}</button>}
     </footer>
     <div role="status">{status && <p>{status} <a href={href} target="_blank" rel="noopener noreferrer">Open {chat}</a></p>}</div>
     {manual && <textarea aria-label="Prompt to copy" rows={5} readOnly value={prompt} autoFocus onFocus={event => event.target.select()} />}

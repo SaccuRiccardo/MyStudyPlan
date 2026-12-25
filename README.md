@@ -171,6 +171,13 @@ the PDF files. If you move the folder or use another computer, save its new path
 Keep your own backup of the slide files. **Open PDF in new tab** provides browser
 printing, downloads and a fallback for protected documents.
 
+### Use Gemini alongside a PDF
+
+Choose **Ask AI → Gemini** in the reader. Without the extension, **Copy & open**
+lets you paste the prompt yourself. For automatic insertion, use the optional
+[Gemini Companion](GEMINI_COMPANION.md) for Firefox on Linux or Safari on macOS.
+It opens the Gemini website and fills a draft for review. Attach files manually.
+
 The built-in white, brown, pink and rain-like background sounds are generated
 procedurally on your device. The app does not bundle music recordings or sampled
 tracks for these sounds. Focus Shelf links and any custom audio you upload are
