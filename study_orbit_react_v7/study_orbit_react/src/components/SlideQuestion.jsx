@@ -15,7 +15,8 @@ const chats = [
 ];
 const draftResults = {
   occupied: "The chat already has a draft. Send or clear it first.",
-  unavailable: "Sign in and allow extension access on the chat site, then try again.",
+  noAccess: "Allow Companion on the chat site, reload that page, then retry.",
+  unavailable: "Open a conversation with an editable message box, then retry.",
   check: "Check the draft in your chat.",
   failed: "Reload the reader and chat, then try again.",
 };
@@ -91,7 +92,7 @@ export default function SlideQuestion({ pdf, page, selection, name, url, onClose
 
   useEffect(() => {
     if (!filling) return;
-    const timer = setTimeout(() => { setFilling(false); setStatus(draftResults.failed); }, 15000);
+    const timer = setTimeout(() => { setFilling(false); setStatus(draftResults.failed); }, 25000);
     return () => clearTimeout(timer);
   }, [filling]);
 

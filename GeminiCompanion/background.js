@@ -28,12 +28,14 @@ async function getTarget(popup, url) {
 async function fill({ text, popup, provider }) {
   const tab = await getTarget(popup, providers.get(provider));
   // Wait for the content script before handing it the prompt, exactly once.
-  for (let attempt = 0; attempt < 40; attempt++) {
-    const ready = await browser.tabs.sendMessage(tab.id, { type: "orbit-ready", provider }).catch(() => false);
+  let reachedChat = false;
+  for (let attempt = 0; attempt < 80; attempt++) {
+    const ready = await browser.tabs.sendMessage(tab.id, { type: "orbit-ready", provider }).catch(() => undefined);
+    if (typeof ready === "boolean") reachedChat = true;
     if (ready) return browser.tabs.sendMessage(tab.id, { type: "orbit-fill", provider, text });
     await new Promise(resolve => setTimeout(resolve, 250));
   }
-  return "unavailable";
+  return reachedChat ? "unavailable" : "noAccess";
 }
 
 browser.runtime.onMessage.addListener((message, sender) => {

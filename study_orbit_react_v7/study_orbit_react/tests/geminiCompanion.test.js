@@ -64,11 +64,21 @@ test("Gemini insertion preserves previous drafts and reports an unavailable or u
 });
 
 test("ChatGPT targets its own composer and ignores Gemini requests", async () => {
-  const field = { value: "", getClientRects: () => [1], focus() {}, querySelector: () => null };
-  const receive = listener("gemini", { location: { hostname: "chatgpt.com" }, document: {
-    querySelectorAll(selector) { assert.match(selector, /#prompt-textarea/); return [field]; },
-    execCommand(command, _, text) { field.value = text; return true; },
-  } });
+  class Textarea {
+    get value() { return this.text || ""; }
+    set value(value) { this.text = value; }
+    tagName = "TEXTAREA";
+    getClientRects() { return [1]; }
+    querySelector() { return null; }
+    focus() {}
+    dispatchEvent(event) { assert.equal(event.type, "input"); }
+  }
+  const field = new Textarea();
+  const receive = listener("gemini", { location: { hostname: "chatgpt.com" }, Event, setTimeout,
+    HTMLTextAreaElement: Textarea, document: {
+      querySelectorAll(selector) { assert.match(selector, /textarea\[name="prompt-textarea"\]/); return [field]; },
+    },
+  });
   assert.equal(await receive({ type: "orbit-ready", provider: "Gemini" }), false);
   assert.equal(await receive({ type: "orbit-fill", provider: "ChatGPT", text: "My question" }), "filled");
   assert.equal(field.value, "My question");
