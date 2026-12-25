@@ -2,6 +2,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { Copy, Download, ExternalLink, X } from "lucide-react";
 import { defaultQuestion, slidePrompt, slideText } from "../lib/slidePrompt.js";
 import { openChatWindow } from "../lib/chatWindow.js";
+import CompanionInstall from "./CompanionInstall.jsx";
 import { SlideImage } from "./SlideImage.jsx";
 import "./slideQuestion.css";
 
@@ -153,13 +154,8 @@ export default function SlideQuestion({ pdf, page, selection, name, url, onClose
         Open chat in a small window
       </label>
     </fieldset>
-    {companion ? <p>Fill shares the prompt with Gemini as a draft. Review it{attachment ? " and attach the file" : ""} before pressing Send.</p>
-      : <p>Paste the prompt in your chat. Nothing is sent automatically.</p>}
-    {chat === "Gemini" && <details>
-      <summary>Keep Gemini beside your slides</summary>
-      <p>On macOS, tile the Safari windows side by side using the green window button. On Linux, use the window menu’s Always on Top option if available.</p>
-      {!companion && <p>For automatic text insertion, install the optional GeminiCompanion extension from the project folder and reload Study Orbit.</p>}
-    </details>}
+    {companion && <p>Review in Gemini before sending.</p>}
+    {chat === "Gemini" && !companion && <CompanionInstall />}
     <footer>
       <button type="button" className="secondary-button" disabled={!canCopy}
         onClick={() => copy(false)}><Copy size={15} /> Copy prompt</button>

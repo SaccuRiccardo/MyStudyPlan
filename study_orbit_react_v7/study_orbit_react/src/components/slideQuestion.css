@@ -45,3 +45,7 @@
 .slide-question fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
 .slide-question details { margin-top: 8px; font-size: 13px; }
 .slide-question summary { color: var(--accent); cursor: pointer; }
+.companion-install { margin-top: 12px; }
+.companion-install > div { margin-top: 8px; padding: 12px; background: var(--card-muted); border-radius: 8px; }
+.companion-install select { width: auto; margin-right: 12px; }
+.companion-install p { margin-bottom: 8px; }

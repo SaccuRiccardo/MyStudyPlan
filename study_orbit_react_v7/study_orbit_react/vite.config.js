@@ -1,3 +1,4 @@
+import { companionDownloads } from "./scripts/companionDownloads.js";
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 
@@ -20,7 +21,7 @@ const scopePdfStyles = {
 };
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), companionDownloads()],
   css: { postcss: { plugins: [scopePdfStyles] } },
   server: {
     host: '127.0.0.1',
