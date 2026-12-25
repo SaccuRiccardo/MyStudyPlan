@@ -83,34 +83,25 @@ function timeParts(value) {
 }
 /** @brief Give each planner step a clear task heading. */
 function title(step, lecture) {
-  if (step === "period") return "What kind of period are you planning?";
+  if (step === "period") return "Choose a period";
   if (step === "classes") return "When are your classes?";
   if (lecture && step === -1) return "When can you study around classes?";
-  if (step === -1) return "When can you study this semester?";
+  if (step === -1) return "When can you study?";
   return [
     "What are you studying?",
-    "Choose your study effort",
-    "What does each subject need?",
-    "Create your weekly rhythm",
-    "Does the plan feel right?",
+    "Effort and deadlines",
+    "Weekly hours",
+    "Review sessions",
+    "Review your draft",
   ][step];
 }
 /** @brief Explain the decision the user makes at each planner step. */
 function description(step, lecture) {
-  if (step === "period") return "Choose a starting point for this phase. You can change it later.";
-  if (lecture && step === 2) return "Suggest weekly goals from your available study time. Fill prefers sessions of at least 90 minutes when possible.";
-  if (lecture && step === 0) return "Add the courses you attend and any other subjects you want to study.";
-  if (step === "classes") return "Choose a course, then drag over its hours or use + for exact times. Select a class to edit it.";
-  if (lecture && step === -1) return "Draw your weekly study time. Live classes and travel take priority on the dates they occur.";
-  if (step === -1)
-    return "Mark your weekly study time and block other commitments, or choose a saved preset.";
-  return [
-    "Add any course, project or regular study activity. Choose from your library or add a new subject. Renaming a subject updates its name everywhere.",
-    "Set cognitive effort, exam dates and deadlines. Higher priorities receive more suggested time.",
-    "Suggest weekly hours, adjust any goals, then choose Fill timetable to optimise your draft. Continue skips automatic filling.",
-    "Review or edit sessions, then continue to check time and deadlines. +1 day supports studying after midnight.",
-    "Review your available time, subject goals and proposed sessions. A partial plan is fine; conflicts still need correcting.",
-  ][step];
+  if (step === "classes") return "Drag over class times or use + for exact times.";
+  if (lecture && step === -1) return "Classes and travel take priority.";
+  if (step === 2) return "Fill timetable schedules your goals. Continue lets you plan manually.";
+  if (step === 3) return "Only assigned sessions are saved. Use +1 day after midnight.";
+  return null;
 }
 
 /** @brief Keep an independent availability-first semester draft; unmet goals remain warnings, not save barriers. */
@@ -403,11 +394,12 @@ export default function PhasePlanner({
       setVisited((value) => Math.max(steps.indexOf(3), value));
       setFillNotice(
         [
-          `Scheduled ${formatHours(scheduledHours(next))}h from ${fillFrom}. Kept ${preserved.length} manual or locked session${preserved.length === 1 ? "" : "s"}.`,
+          `From ${fillFrom}.`,
+          preserved.length && `Kept ${preserved.length} manual or locked session${preserved.length === 1 ? "" : "s"}.`,
           status === "complete" && outcome,
-          `${evaluation.unallocatedMinutes} min unallocated.`,
+          evaluation.unallocatedMinutes && `${evaluation.unallocatedMinutes} min unallocated.`,
           evaluation.excessMinutes ? `${evaluation.excessMinutes} min above goals.` : "",
-          `Estimated focus time is ${formatHours(evaluation.productiveMinutes / 60)}h after planning and breaks.`,
+          `${formatHours(evaluation.productiveMinutes / 60)}h estimated focus.`,
           ...(status === "complete" ? boundsErrors(next, fillFrom, academicCalendar) : []),
         ].filter(Boolean).join(" "),
       );
@@ -502,7 +494,7 @@ export default function PhasePlanner({
       >
         <div className="planner-header">
           <div>
-            <span className="dialog-caption">{choosing ? "Study planner" : `${PHASE_TYPES[draft.academicType]} · Step ${stepIndex + 1} of ${steps.length} · ${stepName(step)}`}</span>
+            <span className="dialog-caption">{choosing ? "Study planner" : `${PHASE_TYPES[draft.academicType]} · Step ${stepIndex + 1} of ${steps.length}`}</span>
             <h2 id="plannerHeading">
               {mode === "recommendation" ? "Review suggested hours" : mode === "edit"
                 ? "Edit study phase"
@@ -549,7 +541,7 @@ export default function PhasePlanner({
         <div key={step} className="planner-content" inert={filling}>
           <div className="step-heading">
             <h3 tabIndex={-1} ref={stepTitle}>{title(step, lecture)}</h3>
-            <p>{description(step, lecture)}</p>
+            {description(step, lecture) && <p>{description(step, lecture)}</p>}
           </div>
           {diagnosis && !choosing && <section className="constraint-help" tabIndex={-1} ref={diagnosisRef} role="alert">
             <h4>{diagnosis.title}</h4>
@@ -573,16 +565,14 @@ export default function PhasePlanner({
             <button type="button" onClick={() => choosePeriod("lecture")}>
               <GraduationCap size={30} />
               <strong>{PHASE_TYPES.lecture}</strong>
-              <span>Build your class calendar, then choose when to study around lectures and travel.</span>
-              <b>Subjects → Classes → Study time</b>
+              <span>Study around classes and travel.</span>
             </button>
             <button type="button" onClick={() => choosePeriod("independent")}>
               <BookOpen size={30} />
               <strong>{PHASE_TYPES.independent}</strong>
               <span>{draft.lectures?.length
                 ? "Keep your subjects and study windows. Saved classes stay inactive until you switch back."
-                : "Plan revision or exam preparation with a weekly schedule you control."}</span>
-              <b>Availability → Subjects → Priorities</b>
+                : "Plan your own study week."}</span>
             </button>
           </div>}
           {step === -1 && (
@@ -670,7 +660,7 @@ export default function PhasePlanner({
                     if (errors.length) return setError(errors[0]);
                     onSavePreset({ id: uid(), ...clone(draft.availability) });
                     setPresetNotice(
-                      "Saved a reusable preset. You can keep building this phase.",
+                      "Preset saved.",
                     );
                   }}
                 >
@@ -692,9 +682,7 @@ export default function PhasePlanner({
               {library.some((subject) => subject.kind !== "flexible") && (
                 <div className="subject-picker-section">
                   <h4>Choose from your library</h4>
-                  <p>
-                    Click a card to include or remove a subject in this phase.
-                  </p>
+                  <p>Renaming a subject changes it everywhere.</p>
                   <div
                     className="subject-picker"
                     aria-label="Subjects from your library"
@@ -754,8 +742,7 @@ export default function PhasePlanner({
                 <span className="subject-choice-copy">
                   <strong>Flexible study time</strong>
                   <small>
-                    Reserve time for any subject. Set its weekly hours alongside
-                    your courses.
+                    Reserve time for any subject.
                   </small>
                 </span>
                 <span className="subject-choice-check" aria-hidden="true">
@@ -830,7 +817,7 @@ export default function PhasePlanner({
               </div>
               {!draft.subjects.length && (
                 <p className="empty-small">
-                  Your subject list is empty. Start with one course.
+                  Add at least one subject.
                 </p>
               )}
             </>
@@ -896,9 +883,7 @@ export default function PhasePlanner({
                 ))}
               </div>
               <p className="hint-block">
-                Choose based on the effort you need this semester, not how good
-                you are at a subject. These priorities guide suggested hours;
-                your own goals take precedence.
+                Rate the effort required. Your own goals take priority.
               </p>
               </>
               )}
@@ -944,7 +929,7 @@ export default function PhasePlanner({
                     setDraft(suggested);
                     setSuggestedHours(Object.fromEntries(Object.entries(suggested.targetHours)
                       .filter(([id]) => !draft.manualTargets[id])));
-                    setFillNotice("Weekly goals updated. Review the hours below, then fill your timetable.");
+                    setFillNotice("Weekly goals updated.");
                     setError("");
                   }}
                 >
@@ -971,7 +956,6 @@ export default function PhasePlanner({
                     />
                     <strong>
                       {s.name}
-                      <small>{effortLabel(s)}</small>
                       <small>{draft.manualTargets[s.id] ? "Manual · kept" : suggestedHours[s.id] === draft.targetHours[s.id] ? "Suggested hours" : "Adjustable hours"}</small>
                     </strong>
                     <input
@@ -1010,25 +994,29 @@ export default function PhasePlanner({
                       />
                       Keep goal
                     </label>
-                    {[["minHours", "Min"], ["maxHours", "Max"]].map(([key, label]) => (
-                      <label key={key} className="weekly-goal-limit">
-                        {label}
-                        <input
-                          type="number"
-                          min="0"
-                          max="168"
-                          step="0.5"
-                          aria-label={`${s.name} weekly ${key === "minHours" ? "minimum" : "maximum"} hours`}
-                          value={s[key] ?? ""}
-                          placeholder={key === "minHours" ? "0" : "None"}
-                          onChange={(e) => update((d) => {
-                            const subject = d.subjects.find(({ id }) => id === s.id);
-                            if (e.target.value === "") delete subject[key];
-                            else subject[key] = Number(e.target.value);
-                          })}
-                        />
-                      </label>
-                    ))}
+                    <details className="goal-limits">
+                      <summary aria-label={`Limits for ${s.name}`}>Limits{s.minHours != null || s.maxHours != null
+                        ? ` · ${s.minHours ?? 0}–${s.maxHours ?? "∞"}h` : ""}</summary>
+                      {[["minHours", "Min"], ["maxHours", "Max"]].map(([key, label]) => (
+                        <label key={key} className="weekly-goal-limit">
+                          {label}
+                          <input
+                            type="number"
+                            min="0"
+                            max="168"
+                            step="0.5"
+                            aria-label={`${s.name} weekly ${key === "minHours" ? "minimum" : "maximum"} hours`}
+                            value={s[key] ?? ""}
+                            placeholder={key === "minHours" ? "0" : "None"}
+                            onChange={(e) => update((d) => {
+                              const subject = d.subjects.find(({ id }) => id === s.id);
+                              if (e.target.value === "") delete subject[key];
+                              else subject[key] = Number(e.target.value);
+                            })}
+                          />
+                        </label>
+                      ))}
+                    </details>
                   </div>
                 ))}
               </div>
@@ -1042,14 +1030,10 @@ export default function PhasePlanner({
                   }} />
                 </label>
               </Preferences>
-              <p className="hint-block">
-                Goals and limits are in hours per week, in half-hour steps. Editing a goal keeps it in future suggestions.
-              </p>
-              <p className="hint-block">
-                {targetSum(draft) > capacity
-                  ? "Your goals exceed available time. If you choose Fill timetable, it will prioritise requirements and share remaining time while keeping your goals visible."
-                  : "Spare time can stay free. You do not need to fill every window or match an exact weekly total."}
-              </p>
+              <p className="card-desc">Half-hour steps. Edited goals stay fixed in future suggestions.</p>
+              {targetSum(draft) > capacity && <p className="hint-block warning">
+                Goals exceed available time. Fill prioritises requirements and divides the remaining time.
+              </p>}
             </>
           )}
           {step === 3 && (
@@ -1069,16 +1053,12 @@ export default function PhasePlanner({
                   {formatHours(capacity)}h available
                 </span>
               </div>
-              <p className="hint-block">
-                Your available periods are copied below with no subject
-                selected. Choose a subject for each period, adjust or split its
-                times, or leave it free. Unassigned rows are not saved as study
-                sessions. Fill timetable keeps manual and locked sessions and
-                refreshes unlocked suggestions. It prefers two- to three-hour
-                blocks and uses shorter blocks when they help cover a goal.
-                A subject can return after a gap. Fill starts on {fillFrom || "the date you choose"}
-                and uses the preferences in Study needs.
-              </p>
+              <details className="fill-help">
+                <summary>How filling works</summary>
+                <p>Fill starts on {fillFrom || "your chosen date"} and replaces unlocked suggestions.
+                  Manual and locked sessions stay in place. Fill prefers two to three hours per block,
+                  allows shorter sessions and can repeat a subject after a gap.</p>
+              </details>
               {fillNotice && (
                 <p className={diagnosis ? "draft-note" : "form-success"} role="status">
                   {fillNotice}
@@ -1281,13 +1261,12 @@ export default function PhasePlanner({
                   <strong>{draft.subjects.length}</strong>
                 </div>
               </div>
-              <h4>{PHASE_TYPES[draft.academicType]}</h4>
               {academicIssue && <p role="alert">{academicIssue}</p>}
               {isLecture(draft) && calendarPreview && <>
                 <AcademicTotals workload={calendarPreview} />
                 <p>{learningTasks(assigned, lectureOccurrences(assigned, academicCalendar)).filter(task => !assigned.placements?.some(row => row.id === task.id)).length} unscheduled tasks or recordings. Review times in Classes.</p>
               </>}
-              <p className="draft-note">Review this draft before saving. Save phase makes it active.</p>
+              <p className="draft-note">Saving activates this phase.</p>
               <TemplateDetails phases={phases} phase={assigned} from={fillFrom} academicCalendar={academicCalendar} />
               {calendarPreview?.affected && <div className="academic-section">
                 <h4>Calendar-adjusted week containing {reviewDate}</h4>

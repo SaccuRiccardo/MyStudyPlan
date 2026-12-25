@@ -807,7 +807,6 @@ export default function App() {
                 status={calendarStatus}
                 progress={data.blocks}
                 onProgress={progressChange}
-                onEdit={openEditor}
                 onOpenSession={openDiary}
                 optionalNote={data.notes[scheduleDate] || ""}
                 onOptionalNote={optionalNoteChange}
@@ -822,7 +821,7 @@ export default function App() {
             {activePhase.academicType === "lecture" && <LectureOverview phase={activePhase} today={todayKey}
               now={now} journal={data.journal} calendar={data.academicCalendar}
               onReview={() => setWizard({ mode: "edit", phase: clone(activePhase), key: uid(), manageLectures: true, startLearning: true })}
-              schedule={datedSchedule} blocks={data.blocks} workload={selectedWorkload} onSelectDate={date => { selectDate(date); navigateView("calendar"); }}
+              schedule={datedSchedule} blocks={data.blocks} workload={view === "focus" ? workload : selectedWorkload} onSelectDate={date => { selectDate(date); navigateView("calendar"); }}
               onEdit={() => setWizard({ mode: "edit", phase: clone(activePhase), key: uid(), manageLectures: true })} />}
           </>}
           {activePhase && view === "calendar" && <>

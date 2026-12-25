@@ -94,11 +94,15 @@ export function StudyTime({ phase, result, from, phases, partial, academicCalend
   return <section className="planning-details">
     <strong>{result.scheduledMinutes} min scheduled (nominal) · {result.productiveMinutes} min estimated productive study</strong>
     {partial && <p>This week includes only part of the phase. The comparison below uses the full template goals.</p>}
-    <p>{formatHours(result.targetMinutes / 60)}h requested · {formatHours(result.scheduledMinutes / 60)}h allocated · {result.overheadMinutes} min for planning and breaks combined · {result.unallocatedMinutes} min of goals unallocated</p>
-    <p>Goals and deadlines use nominal scheduled minutes. Planning and breaks reduce estimated focus time inside each block. Scheduling creates no completion record.</p>
+    {!!result.unallocatedMinutes && <p className="priority-warning">{result.unallocatedMinutes} min of goals unallocated</p>}
     <details>
       <summary>Daily workload and deadlines · {collection ? collection.from + " – " + collection.until : from}</summary>
-      <p>Weekly template in minutes. Workload adds up estimated productive minutes multiplied by each subject’s effort rating. These estimates do not measure actual productivity.</p>
+      <p>{formatHours(result.targetMinutes / 60)}h requested · {formatHours(result.scheduledMinutes / 60)}h scheduled · {result.overheadMinutes} min planning and breaks</p>
+      <details>
+        <summary>How estimates work</summary>
+        <p>Goals and deadlines count scheduled minutes. Estimated focus excludes breaks and planning.
+          Workload multiplies estimated focus minutes by effort. Scheduling alone never marks work complete.</p>
+      </details>
       <div className="daily-scroll" tabIndex={0} role="region" aria-label="Daily workload table">
         <table><thead><tr>{["Day", "Nominal", "Productive", "Workload", "Subjects", "Switches"].map(h => <th key={h}>{h}</th>)}</tr></thead>
           <tbody>{result.days.map(d => <tr key={d.day}><th>{DAYS[d.day]}</th>

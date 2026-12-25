@@ -64,7 +64,7 @@ export default function RecommendationReview({ brief, onReview, phases, phase, d
     </button>}
   </>;
   return <section className={`panel recommendation-review ${status === "pending" ? "pending" : "resolved"}`} aria-label="Study plan recommendations">
-    <h2>Study plan recommendations</h2>
+    <h2>Recommendations</h2>
     {dated && <details className="planning-details">
       <summary>Calendar-adjusted workload for this week</summary>
       <WorkloadSummary workload={dated.workload} />
@@ -78,14 +78,19 @@ export default function RecommendationReview({ brief, onReview, phases, phase, d
       <button className="secondary-button" onClick={() => { setRequested(report.id); refresh(n => n + 1); setDecision(null); }}>Recalculate recommendations</button>
     </> : <>
       {phase.collection && <p>Weekly suggestions use this phase alone and today’s date. For deadline coverage across phases, see Weekly time and workload.</p>}
-      <ul>{report.reasons.map((r,i) => <li key={i}>{r.message}</li>)}</ul>
+      {report.reasons.length > 0 && <p>{report.reasons[0].message}</p>}
       <table className="comparison">
-      <caption>Weekly goals · review before applying</caption>
-      <thead><tr><th>Subject</th><th>Priority<br />Previous → now</th><th>Hours<br />Current → proposed</th></tr></thead>
+      <caption>Weekly hours</caption>
+      <thead><tr><th>Subject</th><th>Current</th><th>Proposed</th></tr></thead>
       <tbody>{report.comparisons.map(r => <tr key={r.subjectId}><th>{r.name}</th>
-      <td>{r.previousPriority?.score.toFixed(2) ?? "—"} → {r.currentPriority?.score.toFixed(2) ?? "—"}</td>
-      <td>{r.previousMinutes / 60} → <strong>{r.suggestedMinutes == null ? "—" : r.suggestedMinutes / 60}</strong>
+      <td>{r.previousMinutes / 60}h</td>
+      <td><strong>{r.suggestedMinutes == null ? "—" : r.suggestedMinutes / 60 + "h"}</strong>
         {!!r.differenceMinutes && <small> ({r.differenceMinutes > 0 ? "+" : ""}{r.differenceMinutes / 60}h)</small>}</td></tr>)}</tbody></table>
+      <details>
+        <summary>Reasons and priority changes</summary>
+        {report.reasons.slice(1).map((reason, i) => <p key={i}>{reason.message}</p>)}
+        {report.comparisons.map(row => <p key={row.subjectId}>{row.name} · {row.previousPriority?.score.toFixed(2) ?? "—"} → {row.currentPriority?.score.toFixed(2) ?? "—"}</p>)}
+      </details>
       {phase.subjects.some(s => s.examDate || s.deadlines?.length) && <details>
       <summary>Exams and deadlines</summary>
       {phase.subjects.map(s => <div key={s.id}>{s.examDate && <p>{s.name} examination · {s.examDate}</p>}
@@ -109,7 +114,7 @@ export default function RecommendationReview({ brief, onReview, phases, phase, d
           <summary>{label} · {diff.length} sessions</summary>
           <ul>{diff.map(slot => <li key={slot.id}>{describe(slot)}</li>)}</ul>
         </details> : <p key={label}>{label} · None</p>; })}</div>}
-      <p>Accept hours to open a draft with your current sessions. Choose Fill timetable there to rearrange sessions. Save phase applies the draft.</p>
+      <p>Accepting opens a draft with existing sessions. Use Fill timetable to reschedule. Only Save phase applies changes.</p>
       {previewing && <p role="status">Preparing timetable preview…</p>}
       {previewError && <p role="alert">{previewError}</p>}
       <div className="review-actions" inert={previewing}>

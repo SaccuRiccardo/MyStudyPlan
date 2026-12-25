@@ -181,7 +181,7 @@ function SubjectPriority({ subject, asOf, change }) {
         />
       ))}
       {deadlines.length > 0 && (
-        <p>Enter remaining nominal hours in half-hour steps. Coverage includes planning and breaks. Update remaining work yourself after studying.</p>
+        <p>Include planning and breaks. Update hours manually in half-hour steps.</p>
       )}
       {overdue && (
         <p className="priority-warning">
@@ -196,8 +196,7 @@ export default function PriorityEditor({ draft, update, asOf }) {
   return (
     <div className="priority-editor">
       <p>
-        Rate a typical session from 1 (light) to 10 (demanding).
-        Priorities reflect upcoming exams and open deadlines as of {asOf}.
+        1 = light · 10 = demanding · Priorities as of {asOf}
       </p>
       {draft.subjects.map((subject) => (
         <SubjectPriority

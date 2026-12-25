@@ -106,6 +106,17 @@ with tempfile.TemporaryDirectory() as root, ExitStack() as cleanup:
     click("Continue")
     click("Suggest hours by priority")
     planner = page.locator(".planner-content")
+    limits = planner.locator(".goal-limits").first
+    minimum = planner.get_by_label("Algebra weekly minimum hours", exact=True)
+    assert not minimum.is_visible()
+    limits.locator("summary").focus()
+    page.keyboard.press("Enter")
+    assert minimum.is_visible()
+    minimum.fill("1")
+    limits.locator("summary").click()
+    assert not minimum.is_visible() and minimum.input_value() == "1"
+    limits.locator("summary").click()
+    minimum.fill("")
     planner.get_by_text("Advanced optimisation settings").click()
     weight = planner.get_by_label("Reduce subject switches")
     weight.fill("0.3")
@@ -113,7 +124,7 @@ with tempfile.TemporaryDirectory() as root, ExitStack() as cleanup:
     assert weight.input_value() == "0.04"
     weight.fill("0.2")
     click("Fill timetable")
-    page.get_by_text("Create your weekly rhythm").wait_for()
+    page.get_by_text("Review sessions").wait_for()
     click("Continue")
     planner.get_by_text("Daily workload and deadlines", exact=False).click()
     assert planner.locator("tbody tr").count() == 7

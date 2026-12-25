@@ -27,8 +27,10 @@ export default function LectureOverview({ phase, today, schedule, blocks, worklo
       <button className="secondary-button" onClick={onEdit}>Manage classes and tasks</button>
     </div>
     <TodayLearning schedule={schedule} phase={phase} calendar={calendar} journal={journal} blocks={blocks} now={now} onReview={onReview} />
-    <h3>Week of {workload.academicDays[0].date}</h3>
-    <AcademicTotals workload={workload} />
+    <details>
+      <summary>Week of {workload.academicDays[0].date} · Workload</summary>
+      <AcademicTotals workload={workload} />
+    </details>
     <details>
       <summary>Daily effort and protected time</summary>
       <p>Minutes of academic activity multiplied by each activity’s effort rating. Travel is excluded.</p>
@@ -39,7 +41,7 @@ export default function LectureOverview({ phase, today, schedule, blocks, worklo
           {day.events.map(event => " · " + event.title)}</p>;
       })}
     </details>
-    <details open>
+    <details>
       <summary>Upcoming classes ({next.length})</summary>
       {next.slice(0, 8).map(unit => {
         const slot = schedule.slotsOn(parseDate(unit.date)).find(item => item.occurrenceId === unit.occurrenceId && !item.taskId);

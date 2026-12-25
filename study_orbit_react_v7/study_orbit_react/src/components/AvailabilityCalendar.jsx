@@ -54,7 +54,7 @@ export default function AvailabilityCalendar({ windows = [], onAdd, onEdit, onAd
 
   return <section className="availability-calendar" aria-labelledby={titleId}>
     <h4 id={titleId}>{classes ? "Class calendar" : "Weekly availability calendar"}</h4>
-    {!classes && <p className="card-desc">Drag down a day to add a range, or tap to add 30 minutes. Use a day’s + button to enter exact times. Select a window of the active type to edit it below.</p>}
+    {!classes && <p className="card-desc">Drag to add time, tap for 30 min or use + for exact times. Select a range to edit.</p>}
     {week && <div className="class-week-controls">
       <button type="button" className="secondary-button" aria-label="Previous week"
         onClick={() => week.setWeekDate(dateKey(shiftDate(parseDate(week.dates[0]), -7)))}>‹</button>

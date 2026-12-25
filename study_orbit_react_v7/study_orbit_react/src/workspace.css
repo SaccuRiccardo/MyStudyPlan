@@ -123,3 +123,15 @@
   .session-clock .countdown { font-size: 35px; }
   .hero .utility-row { gap: 4px 10px; }
 }
+
+/* Scheduling details are available at the point of use. */
+.calendar-week-controls { margin-top: 0; }
+.calendar-week-controls h2,.weekly-schedule h2 { margin: 0; font-size: 17px; }
+.week-calendar > .text-button { margin-top: 8px; }
+.session-subject svg { vertical-align: middle; color: var(--muted); margin-left: 4px; }
+.week-calendar-grid .calendar-session.short strong { line-height: 1.05; }
+.goal-limits summary,.fill-help summary { color: var(--accent); cursor: pointer; font-size: 13px; font-weight: 650; padding: 10px 0; }
+.goal-limits label { margin-right: 8px; }
+.fill-help p { font-size: 14px; color: var(--muted); }
+.goal-limits[open] { flex-basis: 100%; }
+.recommendation-review details > summary,.lecture-overview details > summary { padding: 8px 0; }

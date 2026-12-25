@@ -7,8 +7,6 @@ import { datedMinutes } from "../lib/datedSchedule.js";
 import { EFFECTS } from "../lib/academicCalendar.js";
 import { memo, useRef } from "react";
 import {
-  ChevronLeft,
-  ChevronRight,
   CalendarCheck2,
   Check,
   PencilLine,
@@ -28,7 +26,7 @@ import {
 import { subjectOf, subjectName } from "../lib/planner.js";
 
 /** @brief Edit goals and completion for one dated occurrence of a study block. */
-function Session({ compact, phase, date, slot, segment, status, progress, onProgress, onEdit, onOpenSession }) {
+function Session({ compact, phase, date, slot, segment, status, progress, onProgress, onOpenSession }) {
   const subject = subjectOf(phase, slot.subjectId);
   const key = blockKey(phase.id, date, slot.id);
   const info = progress[key] || {};
@@ -54,7 +52,7 @@ function Session({ compact, phase, date, slot, segment, status, progress, onProg
           <button className="session-subject" onClick={() => onOpenSession(slot.subjectId, {
             phaseId: phase.id, date: dateKey(date), slotId: slot.id, start: slot.start, end: slot.end,
           })} aria-label={`${slot.title || subjectName(phase, slot.subjectId)} · Open study log`}>
-            {slot.title || subjectName(phase, slot.subjectId)}
+            {slot.title || subjectName(phase, slot.subjectId)} <PencilLine size={13} aria-hidden="true" />
           </button>
           {(slot.fixed || slot.protected) && (
             <span className="fixed-label">
@@ -73,7 +71,7 @@ function Session({ compact, phase, date, slot, segment, status, progress, onProg
         {compact ? (info.goal && <span className="compact-goal">{info.goal}</span>) : <>
         <input
           className="session-goal"
-          placeholder="Goal for this study block..."
+          placeholder="Add a goal"
           aria-label={`Goal for ${subject?.name || "subject"}`}
           value={info.goal || ""}
           maxLength={180}
@@ -81,11 +79,6 @@ function Session({ compact, phase, date, slot, segment, status, progress, onProg
           onChange={(e) => onProgress(key, { goal: e.target.value }, false)}
           onBlur={(e) => { if (e.target.value !== goalAtFocus.current) onProgress(key, { goal: e.target.value }); }}
         />
-        <button className="session-next" onClick={() => onOpenSession(slot.subjectId, {
-          phaseId: phase.id, date: dateKey(date), slotId: slot.id, start: slot.start, end: slot.end,
-        })}>
-          <PencilLine size={12} /> Study log & next steps
-        </button>
         {info.work && <p className="session-work-preview">{info.work}</p>}
         </>}
       </div>
@@ -113,7 +106,6 @@ function WeeklySchedule({
   schedule,
   progress,
   onProgress,
-  onEdit,
   onOpenSession,
   optionalNote,
   onOptionalNote,
@@ -131,35 +123,17 @@ function WeeklySchedule({
   function renderSession(segment) {
     return <Session compact={compact} key={segment.date + "-" + segment.slot.id}
       phase={phase} slot={segment.slot} segment={segment} date={parseDate(segment.date)}
-      status={status} progress={progress} onProgress={onProgress} onEdit={onEdit} onOpenSession={onOpenSession} />;
+      status={status} progress={progress} onProgress={onProgress} onOpenSession={onOpenSession} />;
   }
   return (
     <section className={`weekly-schedule ${compact ? "today-schedule" : "panel section-panel"}`} aria-label={compact ? "Today’s sessions" : "Selected day"}>
       {!compact && <>
-      <div className="section-top">
-        <div>
-          <h2>Day details</h2>
-        </div>
-        <div className="date-controls">
-          <button
-            title="Previous week"
-            onClick={() => onSelectDate(dateKey(shiftDate(selected, -7)))}
-          >
-            <ChevronLeft size={17} />
-          </button>
-          <button onClick={() => onSelectDate(dateKey(now))}>Today</button>
-          <button
-            title="Next week"
-            onClick={() => onSelectDate(dateKey(shiftDate(selected, 7)))}
-          >
-            <ChevronRight size={17} />
-          </button>
-        </div>
-      </div>
+      <h2>Day details</h2>
       <div className="day-tabs">
         {days.map((d) => (
           <button
             key={dateKey(d)}
+            aria-pressed={dateKey(selected) === dateKey(d)}
             className={`${dateKey(selected) === dateKey(d) ? "selected" : ""} ${dateKey(now) === dateKey(d) ? "today" : ""}`}
             onClick={() => onSelectDate(dateKey(d))}
           >
@@ -205,7 +179,7 @@ function WeeklySchedule({
           <div className="empty-state">
             <CalendarCheck2 size={25} />
             <strong>No sessions planned</strong>
-            <p>{day.closed ? "This time is reserved on your calendar." : day.optional ? "Study is optional today." : "This date has no scheduled study."}</p>
+            {(day.closed || day.optional) && <p>{day.closed ? "Reserved time" : "Optional study"}</p>}
           </div>
         )}
       </div>

@@ -106,7 +106,7 @@ export function TodayLearning({ phase, calendar, journal, blocks, now, onReview,
     </details>)}
     {plan.error && <p role="alert">{plan.error}</p>}
     {first && <>
-      <p>Preview with suggestions · {daySummary(first, plan.policy)}</p>
+      <details><summary>Daily estimate</summary><p>{daySummary(first, plan.policy)} {first.stop}</p></details>
       {next.slice(0, 3).map(row => <div key={row.task.id}>
         <strong>{timeRange(row)} · {phase.subjects.find(s => s.id === row.task.subjectId)?.name}
           {" · "}{ACTIVITIES[row.task.activity]}</strong>
@@ -114,8 +114,6 @@ export function TodayLearning({ phase, calendar, journal, blocks, now, onReview,
       </div>)}
       {!!plan.metrics.requiredMinutes && <p className="academic-warning">{plan.metrics.requiredMinutes} required minutes
         still need a place in this search. Review dates or commitments.</p>}
-      {!next.length && <p>No extra activities suggested today.</p>}
-      <p>{first.stop} Pause if attention drifts or errors accumulate.</p>
     </>}
   </div>;
 }

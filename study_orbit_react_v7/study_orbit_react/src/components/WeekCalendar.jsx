@@ -83,17 +83,8 @@ function WeekCalendar({ phase, today, progress, selectedDate, onSelectDate, onOp
       id="timetable" tabIndex={-1} className="panel section-panel week-calendar"
       aria-labelledby="weekCalendarTitle"
     >
-      <div className="section-top">
-        <div>
-          <span className="panel-overline">TIMETABLE</span>
-          <h2 id="weekCalendarTitle">Your week at a glance</h2>
-        </div>
-        <span className="hours-bubble">
-          {formatHours(workload.totalHours)}h
-        </span>
-      </div>
       <div className="calendar-week-controls">
-        <p className="card-desc" aria-live="polite">{weekLabel}</p>
+        <h2 id="weekCalendarTitle" aria-live="polite">{weekLabel} · {formatHours(workload.totalHours)}h</h2>
         <div className="date-controls">
           <button type="button" onClick={() => setPreference({ ...preference, [narrow]: !agenda })}>
             {agenda ? "Show grid" : "Show agenda"}
@@ -117,12 +108,7 @@ function WeekCalendar({ phase, today, progress, selectedDate, onSelectDate, onOp
           </button>
         </div>
       </div>
-      <p className="card-desc">
-        Select a block to open its diary or choose one of its sessions. Select a day to update the daily schedule below.
-        {!agenda && " Use the agenda for full details of short sessions."}
-      </p>
-      <button className="secondary-button" onClick={() => onRest(dateKey(selected))}>Add rest day for {dateKey(selected)}</button>
-      {!segments.length && <p className="empty-small">No study sessions on the calendar this week.</p>}
+      {!segments.length && <p className="empty-small">No sessions this week.</p>}
       <div className={agenda ? "week-agenda" : "week-calendar-scroll"}
         tabIndex={agenda ? undefined : 0} role="region" aria-label="Weekly timetable">
         <div className={agenda ? "agenda-days" : "week-calendar-grid"}
@@ -188,7 +174,7 @@ function WeekCalendar({ phase, today, progress, selectedDate, onSelectDate, onOp
                       </button>
                     );
                   })}
-                  {!dayEntries.some(entry => !entry.blocked) && <span className="calendar-free">No sessions</span>}
+                  {agenda && !dayEntries.some(entry => !entry.blocked) && <span className="calendar-free">No sessions</span>}
                 </div>
               </div>
             );
@@ -198,13 +184,7 @@ function WeekCalendar({ phase, today, progress, selectedDate, onSelectDate, onOp
       </div>
       {openedGroup && <SessionPicker group={openedGroup} name={openedGroup.name} isDone={isDone}
         onOpen={openSession} onClose={() => setOpenedGroup(null)} />}
-      <div className="calendar-legend">
-        {phase.subjects.filter((subject) => segments.some(({ slot }) => slot.subjectId === subject.id)).map((subject) => (
-          <span key={subject.id}>
-            <i style={{ background: subject.color }} />{subject.name}
-          </span>
-        ))}
-      </div>
+      <button className="text-button" onClick={() => onRest(dateKey(selected))}>Add rest day for {dateKey(selected)}</button>
     </section>
   );
 }
