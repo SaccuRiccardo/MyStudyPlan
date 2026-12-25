@@ -37,7 +37,15 @@ export default function SlideQuestion({ pdf, page, selection, name, url, onClose
   const [smallWindow, setSmallWindow] = useState(() => {
     try { return localStorage.getItem(preference + ":window") !== "false"; } catch { return true; }
   });
-  const companion = chat === "Gemini" && document.documentElement.dataset.orbitGemini === "1";
+  const detected = () => document.documentElement.dataset.orbitGemini === "1";
+  const [connected, setConnected] = useState(detected);
+  useEffect(() => {
+    const observer = new MutationObserver(() => setConnected(detected()));
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ["data-orbit-gemini"] });
+    setConnected(detected());
+    return () => observer.disconnect();
+  }, []);
+  const companion = chat === "Gemini" && connected;
   const [source, setSource] = useState(selection ? "selection" : "page");
   const [excerpt, setExcerpt] = useState(selection?.text || "");
   const [text, setText] = useState(null);
@@ -155,7 +163,10 @@ export default function SlideQuestion({ pdf, page, selection, name, url, onClose
       </label>
     </fieldset>
     {companion && <p>Review in Gemini before sending.</p>}
-    {chat === "Gemini" && !companion && <CompanionInstall />}
+    {chat === "Gemini" && !companion && <>
+      <p role="status">Companion disconnected. Allow access to this site and gemini.google.com, then reload.</p>
+      <CompanionInstall />
+    </>}
     <footer>
       <button type="button" className="secondary-button" disabled={!canCopy}
         onClick={() => copy(false)}><Copy size={15} /> Copy prompt</button>
@@ -163,7 +174,7 @@ export default function SlideQuestion({ pdf, page, selection, name, url, onClose
         disabled={!canCopy || filling} data-gemini-prompt={prompt} data-popup={smallWindow}
         onClick={() => { setFilling(true); setStatus(""); setManual(false); }}>
         <ExternalLink size={15} /> {filling ? "Opening Gemini…" : "Fill Gemini draft"}
-      </button> : <button type="button" className="primary-button" disabled={!canCopy}
+      </button> : chat !== "Gemini" && <button type="button" className="primary-button" disabled={!canCopy}
         onClick={() => copy(true)}><ExternalLink size={15} /> Copy &amp; open {chat}</button>}
     </footer>
     <div role="status">{status && <p>{status} <a href={href} target="_blank" rel="noopener noreferrer">Open {chat}</a></p>}</div>

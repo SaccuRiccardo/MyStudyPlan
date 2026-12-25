@@ -1,7 +1,7 @@
 // Restrict insertion to a visible Gemini composer. Never press Send or replace a draft.
 function composer() {
   const candidates = document.querySelectorAll(
-    'rich-textarea .ql-editor[contenteditable="true"], rich-textarea [role="textbox"][contenteditable="true"], rich-textarea textarea'
+    'rich-textarea .ql-editor[contenteditable="true"], rich-textarea [role="textbox"][contenteditable="true"], rich-textarea textarea, .ql-editor.textarea[contenteditable="true"], [data-placeholder][contenteditable="true"][role="textbox"]'
   );
   return [...candidates].find(field => field.getClientRects().length && !field.disabled && !field.readOnly);
 }
@@ -19,7 +19,13 @@ function insert(field, text) {
     selection.addRange(range);
   }
   // Native editing emits an input event for Gemini's rich text editor.
-  document.execCommand("insertText", false, text);
+  const inserted = document.execCommand("insertText", false, text);
+  if (!inserted && !value().trim() && field.isContentEditable) {
+    // Let rich-text editors handle a paste using only the supplied prompt.
+    const data = new DataTransfer();
+    data.setData("text/plain", text);
+    field.dispatchEvent(new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData: data }));
+  }
   const normalize = str => str.trim().replace(/\s+/g, " ");
   return normalize(value()) === normalize(text) ? "filled" : "check";
 }

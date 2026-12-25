@@ -36,8 +36,8 @@ async function fill({ text, popup }) {
 }
 
 browser.runtime.onMessage.addListener((message, sender) => {
-  if (!sender.tab || sender.frameId !== 0 || !sender.url ||
-      !["http://127.0.0.1:5173", "http://localhost:5173"].includes(new URL(sender.url).origin) ||
+  if (!sender.tab || (sender.frameId != null && sender.frameId !== 0) || !(sender.url || sender.tab.url) ||
+      !["http://127.0.0.1:5173", "http://localhost:5173"].includes(new URL(sender.url || sender.tab.url).origin) ||
       message?.type !== "orbit-draft" || typeof message.text !== "string" || !message.text.trim()) return;
   return fill(message).catch(() => "failed");
 });

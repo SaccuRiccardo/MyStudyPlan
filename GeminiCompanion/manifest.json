@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Study Orbit – Gemini drafts",
   "description": "Fill a Gemini draft from the local Study Orbit reader when you choose Fill Gemini draft.",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "background": { "scripts": ["background.js"] },
   "host_permissions": ["https://gemini.google.com/*"],
   "content_scripts": [
