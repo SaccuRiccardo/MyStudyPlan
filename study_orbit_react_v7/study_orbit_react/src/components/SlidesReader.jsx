@@ -1,7 +1,7 @@
 import { slideKey, readSelectedSlide, saveSelectedSlide } from "../lib/slidePositions.js";
 import { lazy, Suspense, useEffect, useId, useRef, useState } from "react";
 import {
-  ExternalLink, FileText, FolderOpen, Maximize2, Minimize2,
+  BookOpen, ExternalLink, FileText, FolderOpen, Maximize2, Minimize2,
   PanelLeftClose, PanelLeftOpen, Pause, Play, RefreshCw, RotateCcw, Search, SkipForward, SlidersHorizontal, Timer, Volume2, VolumeX,
 } from "lucide-react";
 import { useNarrow } from "../hooks/useNarrow.js";

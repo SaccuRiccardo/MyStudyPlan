@@ -1,8 +1,11 @@
 import { bindPdfZoom, parsePdfZoom, pdfZoomPercent } from "../lib/pdfZoom.js";
+import { FloatSlide } from "./SlideImage.jsx";
+import SlideQuestion from "./SlideQuestion.jsx";
+import { readSlideSelection } from "../lib/slidePrompt.js";
 import { bindPdfPageKeys } from "../lib/pdfPageKeys.js";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { ChevronDown, ChevronUp, SlidersHorizontal } from "lucide-react";
+import { ChevronDown, ChevronUp, MessageCircleQuestion, SlidersHorizontal } from "lucide-react";
 import * as pdfjs from "pdfjs-dist/build/pdf.mjs";
 import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import "pdfjs-dist/web/pdf_viewer.css";
@@ -20,6 +23,7 @@ export default function PdfReader({ url, positionKey, active, name, compact = fa
   const [findResult, setFindResult] = useState({ current: 0, total: 0, pending: false, notFound: false });
   const findInput = useRef(null), findFocusPending = useRef(false);
   const [findRequest, setFindRequest] = useState(0);
+  const [question, setQuestion] = useState(null);
   const controlsButton = useRef(null);
   const [controlsOpen, setControlsOpen] = useState(false);
   useEffect(() => { setControlsOpen(false); }, [compact]);
@@ -145,7 +149,7 @@ export default function PdfReader({ url, positionKey, active, name, compact = fa
 
   useLayoutEffect(() => {
     if (active) current.current?.restore();
-    else { restoring.current = true; current.current?.persist(); }
+    else { setQuestion(null); restoring.current = true; current.current?.persist(); }
   }, [active]);
 
   const goToPage = (value) => {
@@ -202,10 +206,21 @@ export default function PdfReader({ url, positionKey, active, name, compact = fa
       </div>
     </div>;
   return <div className="pdf-reader" role="region" aria-label={`PDF slides: ${name}`}>
-    {compact && controlsTarget ? createPortal(<div className="pdf-toolbar-menu">
-      <button ref={controlsButton} type="button" className="secondary-button" title="Page, zoom and search controls" aria-expanded={controlsOpen} onClick={() => setControlsOpen(open => !open)}><SlidersHorizontal size={15} /> PDF controls <span>{page} / {loaded?.pdf.numPages || "…"}</span></button>
-      {controls}
-    </div>, controlsTarget) : controls}
+    {compact && controlsTarget ? createPortal(<>
+      <div className="pdf-toolbar-menu">
+        <button ref={controlsButton} type="button" className="secondary-button" title="Page, zoom and search controls" aria-expanded={controlsOpen} onClick={() => setControlsOpen(open => !open)}><SlidersHorizontal size={15} /> PDF controls <span>{page} / {loaded?.pdf.numPages || "…"}</span></button>
+        {controls}
+      </div>
+      <button type="button" className="secondary-button pdf-ask" disabled={!ready || !!error}
+        aria-haspopup="dialog" title="Ask about selected text, this page or the PDF"
+        onMouseDown={event => event.preventDefault()}
+        onClick={() => {
+          setControlsOpen(false);
+          setQuestion({ page, selection: readSlideSelection(pages.current, window.getSelection()) });
+        }}><MessageCircleQuestion size={16} /> Ask AI</button>
+      {ready && active && loaded && <FloatSlide pdf={loaded.pdf} page={page} />}
+    </>, controlsTarget) : controls}
+    {question && loaded && <SlideQuestion {...question} pdf={loaded.pdf} name={name} url={url} onClose={() => setQuestion(null)} />}
     <div className="pdf-canvas-area">
       <div ref={container} className="pdf-scroll-container" role="region" tabIndex={0} aria-label="PDF pages" data-ready={ready}>
         <div ref={pages} className="pdfViewer" />

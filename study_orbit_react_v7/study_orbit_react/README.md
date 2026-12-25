@@ -146,6 +146,21 @@ The built-in PDF.js reader sits alongside the shared Pomodoro timer controls
 and background-sound controls, so reading does not require leaving the workspace.
 Changing subjects or documents uses the same running timer.
 
+Choose **Ask AI** to ask about the current page, or highlight some words first.
+Review the text and type your question. Leave it blank for a simple explanation
+with an example. For diagrams, choose the page image and download the PNG. To
+include the whole document, choose **Whole PDF**. Attach either file yourself
+in the chat.
+
+**Copy & open** copies the prompt and opens your preferred chat in a small
+window. Paste and send when ready. The browser remembers the provider and window
+preference. It may open a tab or prevent window reuse. **Copy prompt** also works
+with any other chat. Study Orbit never submits your prompt or files to a provider.
+
+For an always-on-top view, use **Float slide** in browsers that support Document
+Picture-in-Picture. The floating slide follows page changes in the reader.
+The chat itself runs in a regular browser window.
+
 PDFs are served directly by the local file service from the configured folder.
 The app neither uploads nor copies them into the project. Only the folder path is
 stored on the subject and included in state, JSON exports and backups. Folder
