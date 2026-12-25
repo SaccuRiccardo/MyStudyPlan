@@ -139,7 +139,7 @@ export default function BackupManager({
       >
         <div className="dialog-top">
           <span className="dialog-caption">
-            <Archive size={17} /> LOCAL SNAPSHOTS
+            <Archive size={17} /> Local storage
           </span>
           <button
             className="close-button"
@@ -150,11 +150,9 @@ export default function BackupManager({
             <X size={20} />
           </button>
         </div>
-        <h2 id="backupTitle">Save and restore your workspace</h2>
+        <h2 id="backupTitle">Backups</h2>
         <p className="backup-desc">
-          The complete contents of <code>Current_State/</code> are copied into a
-          timestamped folder under <code>Backups/</code>. Nothing is uploaded
-          online.
+          Snapshots copy the full workspace to a dated folder in <code>Backups/</code> on this computer.
         </p>
         <div className="backup-actions">
           <button disabled={busy} onClick={exportJson}>
@@ -181,7 +179,7 @@ export default function BackupManager({
             <div className="empty-small">
               <FolderOpen size={22} />
               <p>
-                No snapshots yet. Select “Save State” to create your first one.
+                No snapshots yet.
               </p>
             </div>
           ) : (

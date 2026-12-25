@@ -107,7 +107,7 @@ function Collections({ data, active, dirty, onApprove, today }) {
     <details className="panel collections">
       <summary id="collection-builder">Plan a phase collection</summary>
       <p>
-        Start from your subjects and weekly preferences. Existing sessions and locks stay in their original phase. Block any recurring commitments in availability before generating.
+        Sessions and locks stay in the original phase. Block recurring commitments before generating.
       </p>
       {busy && <p role="status">Building phase timetables…</p>}
       <div inert={busy}>
@@ -136,8 +136,7 @@ function Collections({ data, active, dirty, onApprove, today }) {
             ))}
           </div>
           <p>
-            Exam dates, deadlines and availability changes may create shorter
-            phases.
+            Exams, deadlines and availability changes can split phases.
           </p>
           <Capacity
             value={config.availability}
@@ -247,11 +246,14 @@ function Collections({ data, active, dirty, onApprove, today }) {
             {config.name} · {draft.rows.length} proposed phases
           </h3>
           <p>
-            Priorities compare the previous phase with this one. Approval saves the collection without switching your active phase.
-            Lecture periods copy matching classes from the active phase. Add or edit classes and tasks in the phase planner after approval. Move a start date to resize adjacent phases. Removing a phase
-            extends its neighbour. Exam, deadline and availability boundaries
-            are fixed. Change these in the configuration.
+            Approval saves the collection and keeps your active phase. Lecture periods copy matching classes.
           </p>
+          <details>
+            <summary>Editing boundaries and classes</summary>
+            <p>Priorities compare adjacent phases. Moving a start date resizes both neighbours.
+              Removing a phase extends its neighbour. Edit exam, deadline and availability boundaries
+              in configuration. Manage classes and tasks in the phase planner after approval.</p>
+          </details>
           <button
             onClick={() => {
               review(null);

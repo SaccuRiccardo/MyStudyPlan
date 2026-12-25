@@ -1,8 +1,9 @@
-import { memo, useState } from "react";
+import { memo, useRef, useState } from "react";
 import { SUBJECT_COLORS, TIERS, priorityLabel, uid } from "../lib/planner.js";
 
 /** @brief Edit the shared library even when no phase exists yet. */
 function SubjectManager({ subjects, onSave, onDelete, onOpenDiary, onOpenSlides }) {
+  const nameInput = useRef(null);
   const [editing, setEditing] = useState(null);
   const [name, setName] = useState("");
   const [tier, setTier] = useState("A");
@@ -36,15 +37,12 @@ function SubjectManager({ subjects, onSave, onDelete, onOpenDiary, onOpenSlides 
   }
   return (
     <section className="panel section-panel subject-library">
-      <h2>Subject library</h2>
-      <p>
-        Names are shared across phases. Default priorities are suggestions;
-        phases keep their own priorities and hours.
-      </p>
+      <p className="card-desc">Names are shared. Priorities and hours can vary by phase.</p>
       <form className="add-subject" onSubmit={submit}>
         <label>
           Subject name
           <input
+            ref={nameInput}
             value={name}
             maxLength={75}
             onChange={(event) => setName(event.target.value)}
@@ -81,55 +79,60 @@ function SubjectManager({ subjects, onSave, onDelete, onOpenDiary, onOpenSlides 
       {error && <p role="alert">{error}</p>}
       {subjects.map((subject) => (
         <div className="subject-editor" key={subject.id}>
-          <strong><button className="subject-diary-link" onClick={() => onOpenDiary(subject.id)}>{subject.name}</button></strong>
-          <small>Default priority {priorityLabel(subject.tier)}</small>
-          <button className="secondary-button" onClick={() => onOpenDiary(subject.id)}>Study diary</button>
+          <strong><i style={{ background: subject.color }} />{subject.name}</strong>
+          <small>Priority {priorityLabel(subject.tier)}</small>
+          <button className="secondary-button" onClick={() => onOpenDiary(subject.id)}>Diary</button>
           <button className="secondary-button" onClick={() => onOpenSlides(subject.id)}>Slides</button>
-          <button
-            className="secondary-button"
-            aria-label={`Edit subject ${subject.name}`}
-            onClick={() => {
-              setEditing(subject.id);
-              setName(subject.name);
-              setTier(subject.tier);
-            }}
-          >
-            Edit
-          </button>
-          <button
-            className="secondary-button danger-button"
-            aria-label={`Delete subject ${subject.name}`}
-            onClick={() => setDeleting(subject.id)}
-          >
-            Delete
-          </button>
-          {deleting === subject.id && (
-            <div className="inline-confirm" role="alert">
-              <span>
-                Remove this course from all phases, including fixed sessions and
-                its next-step note? Saved study diary entries will remain in the diary.
-              </span>
-              <button
-                className="secondary-button danger-button"
-                onClick={() => {
-                  onDelete(subject.id);
-                  setDeleting(null);
-                  if (editing === subject.id) {
-                    setEditing(null);
-                    setName("");
-                  }
-                }}
-              >
-                Delete everywhere
-              </button>
-              <button
-                className="secondary-button"
-                onClick={() => setDeleting(null)}
-              >
-                Cancel deletion
-              </button>
-            </div>
-          )}
+          <details className="subject-actions">
+            <summary aria-label={`Manage ${subject.name}`}>Manage</summary>
+            <button
+              className="secondary-button"
+              aria-label={`Edit subject ${subject.name}`}
+              onClick={() => {
+                setEditing(subject.id);
+                setError("");
+                nameInput.current.focus();
+                setName(subject.name);
+                setTier(subject.tier);
+              }}
+            >
+              Edit
+            </button>
+            <button
+              className="secondary-button danger-button"
+              aria-label={`Delete subject ${subject.name}`}
+              onClick={() => setDeleting(subject.id)}
+            >
+              Delete
+            </button>
+            {deleting === subject.id && (
+              <div className="inline-confirm" role="alert">
+                <span>
+                  Remove this course from all phases, including fixed sessions and
+                  its next-step note? Saved study diary entries will remain in the diary.
+                </span>
+                <button
+                  className="secondary-button danger-button"
+                  onClick={() => {
+                    onDelete(subject.id);
+                    setDeleting(null);
+                    if (editing === subject.id) {
+                      setEditing(null);
+                      setName("");
+                    }
+                  }}
+                >
+                  Delete everywhere
+                </button>
+                <button
+                  className="secondary-button"
+                  onClick={() => setDeleting(null)}
+                >
+                  Cancel deletion
+                </button>
+              </div>
+            )}
+          </details>
         </div>
       ))}
     </section>

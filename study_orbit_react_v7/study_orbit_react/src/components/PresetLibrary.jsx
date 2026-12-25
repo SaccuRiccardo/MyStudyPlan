@@ -40,10 +40,6 @@ function PresetEditor({ initial, onSave, onClose }) {
           </button>
         </div>
         <h2 id="preset-heading">Weekly availability preset</h2>
-        <p>
-          Set the times that suit your semester. No subjects or exact weekly
-          quota needed.
-        </p>
         <label className="phase-name-label">
           Preset name
           <input
@@ -103,8 +99,7 @@ function PresetLibrary({ presets, onSave, onDelete, onBuild }) {
     <section className="panel section-panel preset-library">
       <div className="section-top">
         <div>
-          <span className="panel-overline">START WITH YOUR TIME</span>
-          <h2>Weekly presets</h2>
+          <h2>Reusable availability</h2>
         </div>
         <button
           className="primary-button"
@@ -116,10 +111,6 @@ function PresetLibrary({ presets, onSave, onDelete, onBuild }) {
           Create preset
         </button>
       </div>
-      <p className="card-desc">
-        Plan when you can study, then fit your semester’s courses into it. Save
-        different weeks for changing university timetables.
-      </p>
       {!presets.length && (
         <div className="preset-starters">
           <button

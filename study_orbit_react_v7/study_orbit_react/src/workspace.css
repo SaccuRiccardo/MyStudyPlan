@@ -127,7 +127,7 @@
 /* Scheduling details are available at the point of use. */
 .calendar-week-controls { margin-top: 0; }
 .calendar-week-controls h2,.weekly-schedule h2 { margin: 0; font-size: 17px; }
-.week-calendar > .text-button { margin-top: 8px; }
+.calendar-actions { display: flex; flex-wrap: wrap; gap: 4px 24px; margin-top: 8px; }
 .session-subject svg { vertical-align: middle; color: var(--muted); margin-left: 4px; }
 .week-calendar-grid .calendar-session.short strong { line-height: 1.05; }
 .goal-limits summary,.fill-help summary { color: var(--accent); cursor: pointer; font-size: 13px; font-weight: 650; padding: 10px 0; }
@@ -135,3 +135,65 @@
 .fill-help p { font-size: 14px; color: var(--muted); }
 .goal-limits[open] { flex-basis: 100%; }
 .recommendation-review details > summary,.lecture-overview details > summary { padding: 8px 0; }
+
+/* Keep secondary actions close to the data they affect. */
+.subject-library .subject-editor {
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  padding: 10px 0;
+  border-radius: 0;
+}
+.subject-library .subject-editor > strong i {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  margin-right: 8px;
+}
+.subject-actions[open] { flex: 1 1 100%; }
+.subject-actions summary,.history-filters summary,.custom-sound summary,
+.pomodoro-soundscape summary,.academic-section summary {
+  font-size: 14px;
+  color: var(--accent);
+  font-weight: 650;
+  padding: 10px 0;
+}
+.subject-actions button { margin-right: 6px; }
+.subject-diary .diary-subject-select,.view-slides .slides-subject-select {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  margin: 0;
+  max-width: 100%;
+  min-width: 0;
+}
+.diary-subject-select select,.slides-subject-select select { min-width: 0; }
+.diary-heading { flex-wrap: wrap; margin-bottom: 16px; }
+.diary-form { border: 0; padding: 0; gap: 12px; }
+.diary-section-heading h2 { font-size: 17px; margin: 0; }
+.diary-entry { background: transparent; border: 0; border-top: 1px solid var(--line); padding-inline: 0; border-radius: 0; }
+.diary-history { margin-top: 20px; }
+.history-filters { margin: 8px 0; }
+.pomodoro-page { max-width: 700px; margin-inline: auto; gap: 8px; }
+.pomodoro-settings { padding: 0; }
+.pomodoro-settings summary { padding-block: 10px; font-size: 14px; color: var(--accent); }
+.pomodoro-settings summary svg { display: none; }
+.pomodoro-soundscape { min-width: 0; }
+.academic-section a { display: inline-block; padding-block: 8px; }
+.view-slides .slides-pdf-toolbar-slot { display: flex; }
+.pdf-toolbar-menu .pdf-controls { max-height: 60dvh; overflow-y: auto; }
+.slides-workspace.is-compact .slides-timer-actions { flex-wrap: wrap; }
+@media (min-width: 720px) {
+  .diary-form-meta { grid-template-columns: repeat(3,minmax(0,1fr)); gap: 8px 14px; }
+}
+.diary-subject-select,.slides-subject-select { white-space: nowrap; overflow-wrap: normal; }
+.diary-heading .diary-subject-select select,.slides-subject-select select { width: auto; max-width: min(60vw, 320px); }
+.diary-form-meta { display: block; }
+.diary-form-meta summary { padding: 6px 0; color: var(--accent); font-size: 13px; font-weight: 650; }
+.diary-form-meta .entry-fields { display: grid; gap: 8px 14px; grid-template-columns: repeat(auto-fit,minmax(min(158px,100%),1fr)); margin-top: 6px; }
+.view-settings .sound-setting { border: 0; background: transparent; padding: 6px 0; }
+.view-settings .sound-settings { gap: 12px; }
+.view-settings .sound-settings + .sound-settings { margin-block: 0; }
+.view-settings .custom-sound { margin: 12px 0; }
+.orbit-page .academic-calendar > .academic-section:first-of-type { margin-top: 0; border-top: 0; padding-top: 0; }

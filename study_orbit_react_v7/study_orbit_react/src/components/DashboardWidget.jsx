@@ -57,7 +57,7 @@ export default function DashboardWidget({ phase, position, now, blocks, handoffs
       {mode !== "free" && next && <div className="upcoming-line">
         <span>Next · <strong>{title(next)}</strong> · {interval(next)}</span>
         <button className="text-button" onClick={() => onEdit(next.slot.subjectId)}>
-          {handoffs[next.slot.subjectId]?.text || "Add next step"}
+          {handoffs[next.slot.subjectId]?.text || "Plan next session"}
         </button>
       </div>}
     </section>

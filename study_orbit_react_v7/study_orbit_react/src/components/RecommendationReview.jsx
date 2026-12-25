@@ -57,14 +57,18 @@ export default function RecommendationReview({ brief, onReview, phases, phase, d
   useEffect(() => {
     if (candidate) previewTitle.current?.focus();
   }, [candidate]);
+  const mainReason = report.reasons.find(reason => reason.code === "deadline-shortfall")
+    || report.reasons.find(reason => reason.subjectId)
+    || report.reasons.find(reason => reason.code !== "date")
+    || report.reasons[0];
   if (brief) return <>
     {storageError && <p role="alert">This browser could not save your review decision.</p>}
     {status === "pending" && <button className="review-link" onClick={onReview}>
-      {report.reasons[0]?.message || "Review your weekly goals"} <strong>Review plan →</strong>
+      {mainReason?.message || "Review your weekly goals"} <strong>Review plan →</strong>
     </button>}
   </>;
   return <section className={`panel recommendation-review ${status === "pending" ? "pending" : "resolved"}`} aria-label="Study plan recommendations">
-    <h2>Recommendations</h2>
+    <h2 id="recommendations" tabIndex={-1}>Recommendations</h2>
     {dated && <details className="planning-details">
       <summary>Calendar-adjusted workload for this week</summary>
       <WorkloadSummary workload={dated.workload} />
@@ -78,7 +82,7 @@ export default function RecommendationReview({ brief, onReview, phases, phase, d
       <button className="secondary-button" onClick={() => { setRequested(report.id); refresh(n => n + 1); setDecision(null); }}>Recalculate recommendations</button>
     </> : <>
       {phase.collection && <p>Weekly suggestions use this phase alone and today’s date. For deadline coverage across phases, see Weekly time and workload.</p>}
-      {report.reasons.length > 0 && <p>{report.reasons[0].message}</p>}
+      {mainReason && <p>{mainReason.message}</p>}
       <table className="comparison">
       <caption>Weekly hours</caption>
       <thead><tr><th>Subject</th><th>Current</th><th>Proposed</th></tr></thead>
@@ -88,7 +92,7 @@ export default function RecommendationReview({ brief, onReview, phases, phase, d
         {!!r.differenceMinutes && <small> ({r.differenceMinutes > 0 ? "+" : ""}{r.differenceMinutes / 60}h)</small>}</td></tr>)}</tbody></table>
       <details>
         <summary>Reasons and priority changes</summary>
-        {report.reasons.slice(1).map((reason, i) => <p key={i}>{reason.message}</p>)}
+        {report.reasons.filter(reason => reason !== mainReason).map((reason, i) => <p key={i}>{reason.message}</p>)}
         {report.comparisons.map(row => <p key={row.subjectId}>{row.name} · {row.previousPriority?.score.toFixed(2) ?? "—"} → {row.currentPriority?.score.toFixed(2) ?? "—"}</p>)}
       </details>
       {phase.subjects.some(s => s.examDate || s.deadlines?.length) && <details>

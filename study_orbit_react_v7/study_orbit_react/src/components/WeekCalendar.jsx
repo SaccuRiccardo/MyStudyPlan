@@ -56,7 +56,7 @@ function SessionPicker({ group, name, onClose, onOpen, isDone }) {
 }
 
 /** Browse dated occurrences of the recurring plan and open each session's study diary. */
-function WeekCalendar({ phase, today, progress, selectedDate, onSelectDate, onOpenSession, schedule, workload, onRest }) {
+function WeekCalendar({ phase, today, progress, selectedDate, onSelectDate, onOpenSession, schedule, workload, onRest, onAcademic }) {
   const narrow = useNarrow();
   const [openedGroup, setOpenedGroup] = useState(null);
   const [preference, setPreference] = useState({});
@@ -184,7 +184,10 @@ function WeekCalendar({ phase, today, progress, selectedDate, onSelectDate, onOp
       </div>
       {openedGroup && <SessionPicker group={openedGroup} name={openedGroup.name} isDone={isDone}
         onOpen={openSession} onClose={() => setOpenedGroup(null)} />}
-      <button className="text-button" onClick={() => onRest(dateKey(selected))}>Add rest day for {dateKey(selected)}</button>
+      <div className="calendar-actions">
+        <button className="text-button" onClick={() => onRest(dateKey(selected))}>Add rest day for {dateKey(selected)}</button>
+        <button className="text-button" onClick={onAcademic}>Academic Calendar</button>
+      </div>
     </section>
   );
 }

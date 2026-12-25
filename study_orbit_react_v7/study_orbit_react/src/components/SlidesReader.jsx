@@ -1,7 +1,7 @@
 import { slideKey, readSelectedSlide, saveSelectedSlide } from "../lib/slidePositions.js";
 import { lazy, Suspense, useEffect, useId, useRef, useState } from "react";
 import {
-  BookOpen, ExternalLink, FileText, FolderOpen, Maximize2, Minimize2,
+  ExternalLink, FileText, FolderOpen, Maximize2, Minimize2,
   PanelLeftClose, PanelLeftOpen, Pause, Play, RefreshCw, RotateCcw, Search, SkipForward, SlidersHorizontal, Timer, Volume2, VolumeX,
 } from "lucide-react";
 import { api } from "../lib/api.js";
@@ -95,13 +95,13 @@ export default function SlidesReader({
   }, [activeId, savedFolder]);
 
   useEffect(() => {
-    const change = () => setExpanded(document.fullscreenElement === wrapperRef.current);
+    const change = () => setExpanded(!!wrapperRef.current && document.fullscreenElement === wrapperRef.current);
     document.addEventListener("fullscreenchange", change);
     return () => document.removeEventListener("fullscreenchange", change);
   }, []);
 
   useEffect(() => {
-    if (!active && document.fullscreenElement === wrapperRef.current)
+    if (!active && wrapperRef.current && document.fullscreenElement === wrapperRef.current)
       document.exitFullscreen().catch(() => {});
   }, [active]);
 
@@ -121,7 +121,7 @@ export default function SlidesReader({
     });
     observer.observe(element);
     return () => observer.disconnect();
-  }, [!!subject]);
+  }, [!!savedFolder]);
 
   const resizeSidebar = width => setSidebarWidth(Math.max(180, Math.min(sidebarMax, Math.round(width))));
 
@@ -177,9 +177,8 @@ export default function SlidesReader({
   );
 
   return (
-    <section className="slides-page" aria-labelledby="slidesTitle">
+    <section className="slides-page" aria-label="Slides reader">
       <div className="slides-heading">
-        <div><span className="panel-overline">YOUR MATERIAL, YOUR RHYTHM</span><h2 id="slidesTitle">Slides reader</h2><p>Keep your slides and study timer together.</p></div>
         <label className="slides-subject-select">Subject<select aria-label="Slides subject" value={activeId} disabled={saving} onChange={(event) => {
           if (folderPath.trim() !== savedFolder && !window.confirm("Leave without saving this folder path?")) return;
           onSelectSubject(event.target.value);
@@ -191,12 +190,12 @@ export default function SlidesReader({
         <form onSubmit={saveFolder}>
           <label htmlFor="slidesFolderPath">Absolute folder path</label>
           <div className="slides-folder-input-row"><input id="slidesFolderPath" value={folderPath} disabled={saving} spellCheck={false} autoComplete="off" placeholder="Paste the full path to your slides folder" required onChange={(event) => setFolderPath(event.target.value)} /><button className="primary-button" type="submit" disabled={saving || !folderPath.trim()}><FolderOpen size={16} />{saving ? "Checking folder…" : "Save folder"}</button></div>
-          <p>Use a folder on the computer running Study Orbit. For example, <code>/Users/you/Documents/Slides</code> on Mac or <code>C:\Users\You\Documents\Slides</code> on Windows. PDFs are grouped in collapsible subfolders. Your files stay in their original folder.</p>
+          <p>On this computer, use a path like <code>/Users/you/Documents/Slides</code> on Mac or <code>C:\Users\You\Documents\Slides</code> on Windows. Files stay in place.</p>
         </form>
       </details>
       {error && <p className="form-error" role="alert">{error}</p>}
 
-      <div className={`panel slides-workspace ${expanded ? "is-expanded" : ""} ${compact ? "is-compact" : ""}`} ref={wrapperRef}>
+      {savedFolder && <div className={`panel slides-workspace ${expanded ? "is-expanded" : ""} ${compact ? "is-compact" : ""}`} ref={wrapperRef}>
         <div className="slides-timer-bar" aria-label="Reader timer controls">
           {selected && <div className="slides-toolbar-file"><strong title={selected.path}>{selected.name}</strong><a className="text-button" aria-label="Open PDF in new tab" title="Open PDF in new tab" href={pdfUrl} target="_blank" rel="noopener noreferrer"><ExternalLink size={14} /></a></div>}
           <div className="slides-timer-copy"><Timer size={18} /><span>{intervalName(timer.mode)}<strong role="timer" aria-label={`${intervalName(timer.mode)}: ${clock(timer.remainingSeconds)} remaining`}>{clock(timer.remainingSeconds)}</strong></span>
@@ -244,14 +243,14 @@ export default function SlidesReader({
             }} />
           <div className="slides-document">
             {selected ? <>
-              <Suspense fallback={<p className="slides-list-message">Loading the PDF reader…</p>}><PdfReader key={pdfUrl} url={pdfUrl} name={selected.name} active={active} compact={compact} controlsTarget={controlsTarget}
+              <Suspense fallback={<p className="slides-list-message">Loading the PDF reader…</p>}><PdfReader key={pdfUrl} url={pdfUrl} name={selected.name} active={active} compact controlsTarget={controlsTarget}
                 positionKey={slideKey(activeId, listing.folderPath, selected.path)} /></Suspense>
-            </> : <div className="slides-document-empty"><BookOpen size={38} /><h3>{savedFolder ? "Your next topic awaits." : "Bring your slides into focus."}</h3><p>{savedFolder ? "Choose a PDF from the list to start reading." : "Save a subject's folder path above. Its PDFs will open here, with your timer always in view."}</p></div>}
+            </> : <div className="slides-document-empty">{savedFolder ? "Choose a PDF" : "Connect a folder to read PDFs"}</div>}
           </div>
         </div>
         {listing?.warnings?.length > 0 && <div className="slides-list-warnings" role="status">{listing.warnings.map((warning, index) => <p key={index}>{warning}</p>)}</div>}
         {(viewerError || ambience.error) && <p className="form-error slides-reader-error" role="alert">{viewerError || ambience.error}</p>}
-      </div>
+      </div>}
     </section>
   );
 }

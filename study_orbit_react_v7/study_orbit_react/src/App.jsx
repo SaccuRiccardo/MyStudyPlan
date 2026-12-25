@@ -17,7 +17,7 @@ import { playSessionSound, unlockSessionAudio, SOUND_GRACE_MS } from "./lib/sess
 import PresetLibrary from "./components/PresetLibrary.jsx";
 import { progressForWeek } from "./lib/progress.js";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { CalendarPlus2, ArrowRight, ArchiveRestore, Save, Timer } from "lucide-react";
+import { CalendarPlus2, ArrowRight, ArchiveRestore, Timer } from "lucide-react";
 import SubjectManager from "./components/SubjectManager.jsx";
 import { saveSubject, deleteSubject } from "./lib/subjects.js";
 import Layout from "./Layout.jsx";
@@ -76,6 +76,7 @@ export default function App() {
   const [slidesOpened, setSlidesOpened] = useState(false);
   useEffect(() => { if (view === "slides") setSlidesOpened(true); }, [view]);
   const [diarySelection, setDiarySelection] = useState(null);
+  const [calendarDirty, setCalendarDirty] = useState(false);
   const [diaryDirty, setDiaryDirty] = useState(false);
   const dismissed = useRef(new Set());
   const [notice, setNotice] = useState("");
@@ -149,13 +150,13 @@ export default function App() {
 
   useEffect(() => {
     const warnBeforeClose = (event) => {
-      if (saving === "saved" && !wizard && !collectionDirty.current) return;
+      if (saving === "saved" && !wizard && !diaryDirty && !calendarDirty && !collectionDirty.current) return;
       event.preventDefault();
       event.returnValue = "";
     };
     window.addEventListener("beforeunload", warnBeforeClose);
     return () => window.removeEventListener("beforeunload", warnBeforeClose);
-  }, [saving, wizard]);
+  }, [saving, wizard, diaryDirty, calendarDirty]);
   useEffect(() => {
     if (!notice) return;
     const timer = setTimeout(() => setNotice(""), 5500);
@@ -351,7 +352,6 @@ export default function App() {
       end: stored?.end ?? detail?.end ?? slot?.end ?? null,
     });
     setView("diary");
-
   }, []);
   const saveDiaryEntry = useCallback(async (context, patch) => {
     let result;
@@ -368,6 +368,7 @@ export default function App() {
   const canLeaveDiary = () => !diaryDirty || window.confirm("Leave this study log without saving your changes?");
   const navigateView = (id) => {
     if (id !== view && !canLeaveDiary()) return false;
+    if (id !== view && calendarDirty && !window.confirm("Discard your unsaved calendar changes?")) return false;
     if (id === "slides" && view !== "slides") setSlidesSubjectId((current) =>
       data.subjects.some((subject) => subject.id === current) ? current :
       data.subjects.some((subject) => subject.id === activeSubjectId) ? activeSubjectId : data.subjects[0]?.id || null);
@@ -681,17 +682,13 @@ export default function App() {
         view={view}
         onNavigate={navigateView}
         onTheme={themeChange}
-        saving={diaryDirty && saving !== "error" ? "draft" : saving}
+        saving={saving === "error" ? saving : diaryDirty ? "draft" : calendarDirty ? "calendar" : saving}
       >
         {view !== "pomodoro" && view !== "slides" && timer.running && <button className="pomodoro-running-banner" onClick={() => navigateView("pomodoro")}><Timer size={16} /> Pomodoro · {timer.mode === "focus" ? "Focus" : "Break"} · {String(Math.floor(timer.remainingSeconds / 60)).padStart(2, "0")}:{String(timer.remainingSeconds % 60).padStart(2, "0")} <span>Return to timer <ArrowRight size={14} /></span></button>}
         <div className="workspace-page">
           {view === "settings" && <div className="utility-row">
             <button className="secondary-button" onClick={() => setBackupsOpen(true)}>
               <ArchiveRestore size={16} /> Backups
-            </button>
-            <button className="secondary-button" onClick={() =>
-              saveStateBackup("create").catch(e => setNotice(e.message))}>
-              <Save size={16} /> Save State
             </button>
           </div>}
           {view === "planning" && <>
@@ -703,11 +700,11 @@ export default function App() {
               <button className="secondary-button" onClick={() => navigateView("academic")}>Academic Calendar</button>
             </div>
           </>}
-          {view === "calendar" && <div className="utility-row">
+          {!activePhase && view === "calendar" && <div className="utility-row">
             <button className="text-button" onClick={() => navigateView("academic")}>Academic Calendar</button>
           </div>}
           {view === "academic" && <AcademicCalendar
-            key={restDraft?.id || "calendar"}
+            key={restDraft?.id || "calendar"} onDirtyChange={setCalendarDirty}
             calendar={data.academicCalendar} phases={data.phases} activeId={data.phase}
             selectedDate={selectedDate} restDate={restDraft?.date} blocks={data.blocks} journal={data.journal}
             onEditPhase={(phase) => openWizard("edit", phase)}
@@ -791,7 +788,7 @@ export default function App() {
           </>}
           {activePhase && view === "calendar" && <>
             <WeekCalendar phase={activePhase} today={todayKey} progress={data.blocks} selectedDate={selectedDate} onSelectDate={selectDate} onOpenSession={openDiary}
-              schedule={datedSchedule} workload={selectedWorkload} onRest={(date) => {
+              schedule={datedSchedule} workload={selectedWorkload} onAcademic={() => navigateView("academic")} onRest={(date) => {
                 setRestDraft({ id: uid(), date });
                 setView("academic");
                 window.scrollTo({ top: 0 });
@@ -813,7 +810,10 @@ export default function App() {
               />
           )}
           {activePhase && ["focus", "planning"].includes(view) && <>
-            {activePhase.availability && <RecommendationReview brief={view === "focus"} onReview={() => navigateView("planning")} phases={data.phases} key={activePhase.id} phase={activePhase} day={todayKey}
+            {activePhase.availability && <RecommendationReview brief={view === "focus"} onReview={() => {
+              navigateView("planning");
+              requestAnimationFrame(() => document.getElementById("recommendations")?.focus());
+            }} phases={data.phases} key={activePhase.id} phase={activePhase} day={todayKey}
               academicCalendar={data.academicCalendar} onCalendar={() => navigateView("academic")}
               blocks={data.blocks} journal={data.journal} onDraft={phase => setWizard({
                 mode: "recommendation", phase, key: uid(), original: JSON.stringify(activePhase), day: todayKey

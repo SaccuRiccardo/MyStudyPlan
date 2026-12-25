@@ -37,7 +37,7 @@ function Navigation({ view, onNavigate }) {
           setExpanded(false);
         }
       }}>
-      <Icon size={18} aria-hidden="true" />{label}
+      <Icon size={18} aria-hidden="true" />{narrow && id === "diary" ? "Diary" : label}
     </button>;
   }
   return <nav className="orbit-nav" aria-label="Workspace sections" onKeyDown={e => {
@@ -77,10 +77,11 @@ export default function Layout({ data, now, activePhase, view, onNavigate, onThe
         <header className="orbit-heading">
           <div>
             <h1 tabIndex={-1} ref={title}>{titles[view]}</h1>
-            {activePhase && <span className="phase-context" title="Active phase">{activePhase.name}</span>}
+            {activePhase && <span className="phase-context" title="Active phase"><span className="sr-only">Active phase · </span>{activePhase.name}</span>}
           </div>
           <span role="status" className={`save-indicator ${saving === "error" ? "error" : ""}`}>
             {saving === "saving" ? "Saving…" : saving === "draft" ? "Unsaved study log"
+              : saving === "calendar" ? "Unsaved calendar"
               : saving === "error" ? "Save failed" : "✓ Saved locally"}
           </span>
         </header>

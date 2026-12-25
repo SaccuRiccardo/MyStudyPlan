@@ -134,6 +134,31 @@ with tempfile.TemporaryDirectory() as root, ExitStack() as cleanup:
     click("Save phase")
     saved()
 
+    # Today links directly to the right session. Keep edits on a cancelled exit.
+    click("Study log")
+    assert page.locator("h1:focus").inner_text() == "Study diary"
+    metadata = page.locator(".diary-form-meta")
+    assert "09:00" in metadata.inner_text()
+    metadata.locator("summary").click()
+    assert page.get_by_label("Study date", exact=True).is_disabled()
+    fill("What I studied / did today", "Draft review")
+    page.once("dialog", lambda dialog: dialog.dismiss())
+    click("Today")
+    assert page.get_by_label("What I studied / did today").input_value() == "Draft review"
+    page.once("dialog", lambda dialog: dialog.accept())
+    click("Today")
+    click("Subjects")
+    page.locator(".subject-actions summary").first.click()
+    click("Edit subject Algebra")
+    assert page.get_by_label("Subject name", exact=True).evaluate("el => el === document.activeElement")
+    click("Cancel")
+    click("Pomodoro")
+    assert page.locator(".pomodoro-start").is_visible()
+    assert not page.get_by_label("Background sound volume").is_visible()
+    page.locator(".pomodoro-soundscape summary").click()
+    assert page.get_by_label("Background sound volume").is_visible()
+    click("Today")
+
     # The mobile agenda and desktop grid represent the same dated occurrences.
     assert page.locator(".hero").is_visible()
     assert not page.locator("#timetable, .phase-actions, .focus-shelf").filter(visible=True).count()
@@ -154,6 +179,11 @@ with tempfile.TemporaryDirectory() as root, ExitStack() as cleanup:
     page.locator(".week-agenda").wait_for()
     fits()
     assert cells.count() == count
+    click("More")
+    page.get_by_role("button", name="Planning", exact=True).focus()
+    page.keyboard.press("Escape")
+    assert page.locator(".orbit-nav button:focus").inner_text() == "More"
+    assert not page.locator("#more-sections").is_visible()
     click("Show grid")
     click("Show agenda")
     page.set_viewport_size({"width": 1280, "height": 800})
@@ -170,7 +200,10 @@ with tempfile.TemporaryDirectory() as root, ExitStack() as cleanup:
     # Simulate the approach of an exam without modifying accepted goals.
     page.clock.set_fixed_time("2027-01-05T01:00:00Z")
     page.reload()
-    click("Planning")
+    page.locator(".review-link").click()
+    assert page.locator("#recommendations:focus").is_visible()
+    page.get_by_text("Reasons and priority changes").click()
+    assert "→" in page.locator(".recommendation-review details[open]").inner_text()
     click("Preview timetable")
     page.get_by_role("heading", name="Timetable preview").wait_for()
     click("Dismiss")

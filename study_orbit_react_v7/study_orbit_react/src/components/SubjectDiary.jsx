@@ -1,7 +1,7 @@
 import { FEEDBACK } from "../lib/learningPolicy.js";
 import { ACTIVITIES } from "../lib/lectures.js";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, BookOpen, CheckCircle2, History, Plus, Save } from "lucide-react";
+import { ArrowLeft, CheckCircle2, History, Plus, Save } from "lucide-react";
 import { uid } from "../lib/planner.js";
 import {
   dateKey,
@@ -88,7 +88,7 @@ function DiaryEntry({ entry, onEdit, disabled }) {
           <p>{entry.work || "No study notes recorded yet."}</p>
         </div>
         <div>
-          <h4>Next step saved with this session</h4>
+          <h4>Next step</h4>
           <p>{entry.nextStep || "No next step recorded for this session."}</p>
         </div>
       </div>
@@ -257,91 +257,85 @@ export default function SubjectDiary({
     }
   }
 
-  if (!subject) return (
-    <section className="panel section-panel subject-diary">
-      <h2>Study diary</h2>
-      <p>Add a subject in the subject library to start keeping a study diary.</p>
-      <button type="button" className="secondary-button" onClick={onBack}>Back to subjects</button>
-    </section>
-  );
+  if (!subject) return <button type="button" className="secondary-button" onClick={onBack}>Back to calendar</button>;
 
   const metadataLocked = !!(draft.slotId || draft.createdAt || entries.some((entry) => entry.id === draft.id));
   return (
-    <section className="panel section-panel subject-diary" aria-labelledby="subjectDiaryTitle">
+    <section className="panel section-panel subject-diary" aria-label="Study log and history">
       <div className="diary-heading">
-        <div>
-          <span className="panel-overline"><BookOpen size={16} /> YOUR STUDY DIARY</span>
-          <h2 id="subjectDiaryTitle">{subject.name}</h2>
-          <p>Record each session, return to any date, and revisit what you learned.</p>
-        </div>
-        <button className="secondary-button" type="button" disabled={saving} onClick={() => { if (canLeave()) onBack(); }}>
+        <label className="diary-subject-select">
+          Subject
+          <select aria-label="Diary subject" value={subject.id} disabled={saving} onChange={(event) => { if (canLeave()) onSelectSubject(event.target.value); }}>
+            {subjects.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+          </select>
+        </label>
+        <button className="text-button" type="button" disabled={saving} onClick={() => { if (canLeave()) onBack(); }}>
           <ArrowLeft size={15} /> Back to calendar
         </button>
       </div>
-      <label className="diary-subject-select">
-        Subject
-        <select aria-label="Diary subject" value={subject.id} disabled={saving} onChange={(event) => { if (canLeave()) onSelectSubject(event.target.value); }}>
-          {subjects.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-        </select>
-      </label>
 
-      <aside className="diary-next-plan">
+      {handoff?.text && handoff.text !== draft.nextStep && <aside className="diary-next-plan">
         <div>
-          <strong>Current plan for the next session</strong>
-          <p>{handoff?.text || "No next step saved yet."}</p>
+          <strong>Current next step</strong>
+          <p>{handoff.text}</p>
         </div>
         <button className="text-button" type="button" onClick={() => nextStepRef.current?.focus()}>
-          Update next step below
+          Edit next step
         </button>
-      </aside>
+      </aside>}
 
       <form className="diary-form" onSubmit={submit}>
         <div className="diary-section-heading">
-          <h3>{metadataLocked ? "Session study log" : "Add a study log"}</h3>
-          <button type="button" className="secondary-button" disabled={saving} onClick={addEntry}><Plus size={14} /> Add diary entry</button>
+          <h2>{metadataLocked ? "Session log" : "New entry"}</h2>
+          {(metadataLocked || dirty) && <button type="button" className="secondary-button" disabled={saving} onClick={addEntry}><Plus size={14} /> Add diary entry</button>}
         </div>
-        <div className="diary-form-meta">
-          <label>
-            Study date
-            <input type="date" required value={draft.date} disabled={metadataLocked || saving} onChange={(event) => update("date", event.target.value)} />
-          </label>
-          <label>Academic activity
-            <select aria-label="Academic activity" disabled={metadataLocked || saving}
-              value={draft.activity || "study"} onChange={event => {
-                setDraft({ ...draft, activity: event.target.value });
+        <details className="diary-form-meta" key={draft.id} onInvalid={event => { event.currentTarget.open = true; }}>
+          <summary>
+            {draft.date || "Choose date"} · {draft.slotId ? sessionTime(draft) + " · " : ""}
+            {ACTIVITIES[draft.activity || "study"]} · {draft.phaseName || "No phase"}
+          </summary>
+          <div className="entry-fields">
+            <label>
+              Study date
+              <input type="date" required value={draft.date} disabled={metadataLocked || saving} onChange={(event) => update("date", event.target.value)} />
+            </label>
+            <label>Academic activity
+              <select aria-label="Academic activity" disabled={metadataLocked || saving}
+                value={draft.activity || "study"} onChange={event => {
+                  setDraft({ ...draft, activity: event.target.value });
+                  setDirty(true);
+                }}>
+                {Object.entries(ACTIVITIES).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+              </select>
+            </label>
+            <label>
+              Phase
+              <select aria-label="Study log phase" value={draft.phaseId || ""} disabled={metadataLocked || saving} onChange={(event) => {
+                const phase = phases.find((item) => item.id === event.target.value);
+                setDraft((current) => ({ ...current, phaseId: phase?.id || null, phaseName: phase?.name || "" }));
                 setDirty(true);
+                setMessage("");
               }}>
-              {Object.entries(ACTIVITIES).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
-            </select>
-          </label>
-          <label>
-            Phase
-            <select aria-label="Study log phase" value={draft.phaseId || ""} disabled={metadataLocked || saving} onChange={(event) => {
-              const phase = phases.find((item) => item.id === event.target.value);
-              setDraft((current) => ({ ...current, phaseId: phase?.id || null, phaseName: phase?.name || "" }));
-              setDirty(true);
-              setMessage("");
-            }}>
-              <option value="">No phase</option>
-              {draft.phaseId && !phases.some((item) => item.id === draft.phaseId) && <option value={draft.phaseId}>{draft.phaseName || "Earlier phase"}</option>}
-              {phases.map((phase) => <option key={phase.id} value={phase.id}>{phase.name}</option>)}
-            </select>
-          </label>
-          <p>{sessionTime(draft)}</p>
-        </div>
+                <option value="">No phase</option>
+                {draft.phaseId && !phases.some((item) => item.id === draft.phaseId) && <option value={draft.phaseId}>{draft.phaseName || "Earlier phase"}</option>}
+                {phases.map((phase) => <option key={phase.id} value={phase.id}>{phase.name}</option>)}
+              </select>
+            </label>
+          </div>
+        </details>
         <label>
           Session goal
           <input value={draft.goal} disabled={saving} maxLength={180} placeholder="What did you want to understand or practise?" onChange={(event) => update("goal", event.target.value)} />
         </label>
         <label>
-          What I studied / did today
-          <textarea aria-label="What I studied / did today" value={draft.work} disabled={saving} rows={5} placeholder="Topics, exercises, questions, and what you understood…" onChange={(event) => update("work", event.target.value)} />
+          What I studied
+          <textarea aria-label="What I studied / did today" value={draft.work} disabled={saving} rows={3} onChange={(event) => update("work", event.target.value)} />
         </label>
         <label>
           Next steps
-          <textarea aria-label="Next steps" ref={nextStepRef} value={draft.nextStep} disabled={saving} rows={3} placeholder="One clear starting point for your next session…" onChange={(event) => update("nextStep", event.target.value)} />
+          <textarea aria-label="Next steps" ref={nextStepRef} value={draft.nextStep} disabled={saving} rows={2} onChange={(event) => update("nextStep", event.target.value)} />
         </label>
-        <p className="diary-form-hint">Editing next steps here updates the plan shown in your next session, even after the ten-minute handoff. Saving other fields keeps your current next-session plan.</p>
+        {nextStepTouched && <p className="diary-form-hint">Saving replaces your next step for this subject.</p>}
         <FeedbackFields value={draft.feedback} disabled={saving} change={value => update("feedback", value)} />
         <label className="diary-completion-toggle">
           <input type="checkbox" checked={draft.done} disabled={saving} onChange={(event) => update("done", event.target.checked)} />
@@ -349,7 +343,7 @@ export default function SubjectDiary({
         </label>
         <div className="diary-save-row">
           <button type="submit" className="primary-button" disabled={saving}><Save size={16} /> {saving ? "Saving…" : "Save study log"}</button>
-          <span>{dirty ? "Unsaved changes" : "Save a version whenever you update this log."}</span>
+          {dirty && <span>Unsaved changes</span>}
         </div>
         {message && <p className="diary-save-message" role="status"><CheckCircle2 size={16} /> {message}</p>}
         {error && <p className="diary-error" role="alert">{error}</p>}
@@ -358,31 +352,33 @@ export default function SubjectDiary({
       <div className="diary-history">
         <div className="diary-section-heading">
           <div>
-            <h3>Study history</h3>
-            <p>Filter any period for recall or review. Dates include both endpoints.</p>
+            <h2>Study history</h2>
           </div>
           <strong>{filtered.length} of {entries.length} {entries.length === 1 ? "entry" : "entries"}</strong>
         </div>
-        <div className="diary-filters">
-          <label>From<input type="date" value={from} onChange={(event) => setFrom(event.target.value)} /></label>
-          <label>To<input type="date" value={to} onChange={(event) => setTo(event.target.value)} /></label>
-          <label>Phase<select aria-label="Filter diary by phase" value={phaseFilter} onChange={(event) => setPhaseFilter(event.target.value)}>
-            <option value="all">All phases</option>
-            <option value="none">No phase</option>
-            {filterPhases.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
-          </select></label>
-          <button type="button" className="secondary-button" onClick={() => {
-            const monday = mondayFor(new Date());
-            setFrom(dateKey(monday));
-            setTo(dateKey(shiftDate(monday, 6)));
-          }}>This week</button>
-          <button type="button" className="secondary-button" onClick={() => { setFrom(""); setTo(""); }}>All dates</button>
-        </div>
+        <details className="history-filters">
+          <summary>Filter by date or phase{(from || to || phaseFilter !== "all") && " · Active"}</summary>
+          <div className="diary-filters">
+            <label>From<input type="date" value={from} onChange={(event) => setFrom(event.target.value)} /></label>
+            <label>To<input type="date" value={to} onChange={(event) => setTo(event.target.value)} /></label>
+            <label>Phase<select aria-label="Filter diary by phase" value={phaseFilter} onChange={(event) => setPhaseFilter(event.target.value)}>
+              <option value="all">All phases</option>
+              <option value="none">No phase</option>
+              {filterPhases.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+            </select></label>
+            <button type="button" className="secondary-button" onClick={() => {
+              const monday = mondayFor(new Date());
+              setFrom(dateKey(monday));
+              setTo(dateKey(shiftDate(monday, 6)));
+            }}>This week</button>
+            <button type="button" className="secondary-button" onClick={() => { setFrom(""); setTo(""); }}>All dates</button>
+          </div>
+        </details>
         {invalidRange ? <p className="diary-error" role="alert">Choose a From date that is on or before the To date.</p> : filtered.length ? (
           <div className="diary-entries">
             {filtered.map((entry) => <DiaryEntry key={entry.id} entry={entry} disabled={saving} onEdit={(item) => { if (canLeave()) onSelectEntry(item); }} />)}
           </div>
-        ) : <p className="empty-small">{entries.length ? "No study entries match these dates and phase." : "Your diary starts with your first saved study log. Earlier completion and goals appear here when available."}</p>}
+        ) : <p className="empty-small">{entries.length ? "No study entries match these dates and phase." : "No entries yet."}</p>}
       </div>
     </section>
   );

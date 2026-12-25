@@ -63,7 +63,6 @@ export default function FocusShelf({ items, onChange }) {
     <section className="panel section-panel focus-shelf">
       <div className="section-top">
         <div>
-
           <h2>
             <Headphones size={19} /> Saved links
           </h2>
@@ -116,6 +115,7 @@ export default function FocusShelf({ items, onChange }) {
               </span>
             </button>
             <button
+              className="text-button"
               aria-label={`Edit ${item.title}`}
               onClick={() => {
                 setEditing(item.id);
@@ -139,7 +139,7 @@ export default function FocusShelf({ items, onChange }) {
             </button>
           </div>
         ))}
-        {!items.length && (
+        {!items.length && !adding && (
           <p className="empty-small">
             Add a YouTube video, playlist or music link.
           </p>

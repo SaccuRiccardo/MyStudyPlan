@@ -20,6 +20,7 @@ export default function PdfReader({ url, positionKey, active, name, compact = fa
   const [findResult, setFindResult] = useState({ current: 0, total: 0, pending: false, notFound: false });
   const findInput = useRef(null), findFocusPending = useRef(false);
   const [findRequest, setFindRequest] = useState(0);
+  const controlsButton = useRef(null);
   const [controlsOpen, setControlsOpen] = useState(false);
   useEffect(() => { setControlsOpen(false); }, [compact]);
   useLayoutEffect(() => {
@@ -30,7 +31,12 @@ export default function PdfReader({ url, positionKey, active, name, compact = fa
   useEffect(() => {
     if (!controlsOpen) return;
     const closeOutside = event => { if (!event.target.closest?.(".pdf-toolbar-menu")) setControlsOpen(false); };
-    const closeEscape = event => { if (event.key === "Escape" && !document.fullscreenElement) setControlsOpen(false); };
+    const closeEscape = event => {
+      if (event.key === "Escape" && !document.fullscreenElement) {
+        setControlsOpen(false);
+        if (event.target.closest?.(".pdf-toolbar-menu")) controlsButton.current?.focus();
+      }
+    };
     window.addEventListener("pointerdown", closeOutside);
     window.addEventListener("keydown", closeEscape);
     return () => { window.removeEventListener("pointerdown", closeOutside); window.removeEventListener("keydown", closeEscape); };
@@ -197,7 +203,7 @@ export default function PdfReader({ url, positionKey, active, name, compact = fa
     </div>;
   return <div className="pdf-reader" role="region" aria-label={`PDF slides: ${name}`}>
     {compact && controlsTarget ? createPortal(<div className="pdf-toolbar-menu">
-      <button type="button" className="secondary-button" aria-label="PDF controls" title="Page, zoom and search controls" aria-expanded={controlsOpen} onClick={() => setControlsOpen(open => !open)}><SlidersHorizontal size={15} /><span>{page} / {loaded?.pdf.numPages || "…"}</span></button>
+      <button ref={controlsButton} type="button" className="secondary-button" title="Page, zoom and search controls" aria-expanded={controlsOpen} onClick={() => setControlsOpen(open => !open)}><SlidersHorizontal size={15} /> PDF controls <span>{page} / {loaded?.pdf.numPages || "…"}</span></button>
       {controls}
     </div>, controlsTarget) : controls}
     <div className="pdf-canvas-area">

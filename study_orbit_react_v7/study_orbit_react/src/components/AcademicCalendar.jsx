@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   calendarDates, calendarError, EFFECTS, EVENT_TYPES, eventsOn, HOLIDAY_SOURCES,
   ITALIAN_HOLIDAYS, POLICIES, validDateKey,
@@ -111,7 +111,7 @@ function SessionChanges({ phase, calendar, draft, monday }) {
   </details>;
 }
 
-export default function AcademicCalendar({ calendar, phases, activeId, selectedDate, restDate, blocks, journal, onApply, onEditPhase }) {
+export default function AcademicCalendar({ calendar, phases, activeId, selectedDate, restDate, blocks, journal, onApply, onEditPhase, onDirtyChange }) {
   const [draft, setDraft] = useState(() => restDate
     ? { ...calendar, events: [...calendar.events, makeRest(restDate)] } : calendar);
   const [review, setReview] = useState(false);
@@ -123,6 +123,10 @@ export default function AcademicCalendar({ calendar, phases, activeId, selectedD
   const phase = phases.find((item) => item.id === phaseId);
   const error = calendarError(draft);
   const changed = JSON.stringify(draft) !== JSON.stringify(calendar);
+  useEffect(() => {
+    onDirtyChange(changed);
+    return () => onDirtyChange(false);
+  }, [changed, onDirtyChange]);
   const monday = dateKey(mondayFor(parseDate(previewDate)));
   const upcoming = useMemo(() => {
     const today = new Date();
@@ -140,7 +144,7 @@ export default function AcademicCalendar({ calendar, phases, activeId, selectedD
   const updateHoliday = (id, patch) =>
     setDraft({ ...draft, holidays: { ...draft.holidays, [id]: { ...holidayValue(draft, id), ...patch } } });
   return <section className="panel section-panel academic-calendar">
-    <h2>Academic Calendar</h2>
+    <h2 className="sr-only">Calendar settings</h2>
     <div className="academic-section">
       <h3>Upcoming events</h3>
       {upcoming.length ? <ul className="academic-upcoming">{upcoming.map(({ date, event }) =>
@@ -177,11 +181,15 @@ export default function AcademicCalendar({ calendar, phases, activeId, selectedD
           </div>
           <button className="subtle-button" onClick={() => setDraft({ ...draft, events: draft.events.filter((event) => event.id !== item.id) })}>Remove event</button>
         </details>)}
-        <p className="card-desc">Rest and unavailability take precedence. Overlapping custom windows intersect, and the lowest capacity limit applies. A custom window can move a displaced same-day session within that date.</p>
+        {draft.events.length > 0 && <details>
+          <summary>Overlapping events</summary>
+          <p>Rest and unavailability take priority. Custom windows intersect and use the lowest limit.
+            A custom window can move a session within its day.</p>
+        </details>}
       </div>
       <div className="academic-section">
-        <h3>Italian public holidays</h3>
-        <p className="card-desc">National, regional, university and personal holidays automatically skip classes and travel for those dates. Calendar only keeps normal study hours. Full rest clears study time too.</p>
+        <h3>Holidays</h3>
+        <p className="card-desc">Holidays skip classes and travel. Full rest also clears study time.</p>
         <label className="academic-check"><input type="checkbox" checked={draft.italianEnabled}
           onChange={(e) => setDraft({ ...draft, italianEnabled: e.target.checked })} />Show Italian national holidays</label>
         {draft.italianEnabled && ITALIAN_HOLIDAYS.map(([id, title]) => {
@@ -199,15 +207,14 @@ export default function AcademicCalendar({ calendar, phases, activeId, selectedD
             </div>
           </details>;
         })}
-        <p className="card-desc">Holidays start as calendar entries. Add regional and local observances as events.</p>
-        <ul>{HOLIDAY_SOURCES.map(([label, href]) => <li key={href}><a href={href} target="_blank" rel="noreferrer">{label}</a></li>)}</ul>
+        <details><summary>Holiday sources</summary>
+        <ul>{HOLIDAY_SOURCES.map(([label, href]) => <li key={href}><a href={href} target="_blank" rel="noreferrer">{label}</a></li>)}</ul></details>
       </div>
       <div className="academic-section">
-        <h3>Workload rules</h3>
         <label>Weekly adjustment policy<select value={draft.policy} onChange={(e) => setDraft({ ...draft, policy: e.target.value })}>
           <Options values={POLICIES} />
         </select></label>
-        <p className="card-desc">The proportional policy multiplies the normal goal by the share of recurring capacity still available. Both policies cap adjusted goals at available capacity and keep other dates’ sessions in place.</p>
+        <p className="card-desc">Proportional goals scale with remaining capacity. Both policies cap goals at available hours and preserve other dates.</p>
       </div>
     </>}
     <div className="academic-section" aria-label="Weekly workload preview">
