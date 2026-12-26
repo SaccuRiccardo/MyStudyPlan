@@ -23,9 +23,14 @@ export function checkDependencies(root, report = false) {
       "--input-type=module",
       "-e",
       `
-    for (const name of ['express','react','react-dom','lucide-react','@vitejs/plugin-react','vite']) await import(name);
     const { createRequire } = await import('node:module');
-    createRequire(import.meta.url).resolve('pdfjs-dist/package.json');
+    const require = createRequire(import.meta.url);
+    const { dependencies, devDependencies } = require('./package.json');
+    for (const name of Object.keys({ ...dependencies, ...devDependencies })) {
+      // PDF.js needs browser APIs, so only check that its package is installed.
+      if (name === 'pdfjs-dist') require.resolve('pdfjs-dist/package.json');
+      else await import(name);
+    }
     const esbuild = await import('esbuild');
     esbuild.transformSync('const answer = 42', { loader: 'js' });
   `,

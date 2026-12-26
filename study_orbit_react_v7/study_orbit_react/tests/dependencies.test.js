@@ -1,10 +1,20 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, mkdir, writeFile, readFile, rm } from "node:fs/promises";
+import {
+  mkdtemp,
+  mkdir,
+  writeFile,
+  readFile,
+  rm,
+  symlink,
+} from "node:fs/promises";
 import { mkdirSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { ensureDependencies } from "../scripts/ensure-dependencies.mjs";
+import {
+  checkDependencies,
+  ensureDependencies,
+} from "../scripts/ensure-dependencies.mjs";
 
 /** @brief Build a harmless incomplete installation fixture, with personal-file sentinels. */
 async function fixture(versions = true) {
@@ -52,6 +62,29 @@ async function untouched(root) {
     { name: "study-orbit-fixture", private: true },
   );
 }
+
+test("a newly declared dependency missing from an older install triggers repair", async () => {
+  const root = await fixture(false);
+  try {
+    const manifest = JSON.parse(
+      await readFile(new URL("../package.json", import.meta.url), "utf8"),
+    );
+    const file = path.join(root, "package.json");
+    await symlink(
+      new URL("../node_modules", import.meta.url),
+      path.join(root, "node_modules"),
+      "junction",
+    );
+    await writeFile(file, JSON.stringify(manifest));
+    assert.equal(checkDependencies(root), true);
+
+    manifest.dependencies["study-orbit-missing-test-package"] = "1.0.0";
+    await writeFile(file, JSON.stringify(manifest));
+    assert.equal(checkDependencies(root), false);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
 
 test("a working installation does not reinstall anything", () => {
   ensureDependencies({
